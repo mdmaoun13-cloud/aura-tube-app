@@ -64,7 +64,7 @@ class _MainShellState extends State<MainShell> {
       body: pages[index],
       bottomNavigationBar: NavigationBar(
         backgroundColor: Colors.white,
-        indicatorColor: kBrandBlue.withValues(alpha: 0.12),
+        indicatorColor: kBrandBlue.withOpacity(0.12),
         selectedIndex: index,
         onDestinationSelected: (i) {
           if (i == 2) {
@@ -105,6 +105,26 @@ String _resolveUrl(String raw) {
   return '$kBaseUrl/${raw.startsWith('/') ? raw.substring(1) : raw}';
 }
 
+bool _isBotChallenge(String body) {
+  final t = body.trimLeft().toLowerCase();
+  return t.startsWith('<!doctype html') ||
+      t.startsWith('<html') ||
+      t.contains('/aes.js') ||
+      t.contains('slowaes');
+}
+
+Map<String, dynamic> _safeJsonMap(http.Response res) {
+  if (_isBotChallenge(res.body)) {
+    throw const FormatException(
+      'InfinityFree security challenge (aes.js) returned HTML instead of JSON.',
+    );
+  }
+  final decoded = jsonDecode(res.body);
+  if (decoded is Map<String, dynamic>) return decoded;
+  if (decoded is Map) return Map<String, dynamic>.from(decoded);
+  throw const FormatException('Invalid JSON object.');
+}
+
 class HomeFeedTab extends StatefulWidget {
   const HomeFeedTab({super.key});
 
@@ -124,6 +144,7 @@ class _HomeFeedTabState extends State<HomeFeedTab> {
   String cat = 'All';
   bool loading = true;
   String? errorMsg;
+  bool blockedByHost = false;
   List<dynamic> videos = [];
 
   @override
@@ -136,6 +157,7 @@ class _HomeFeedTabState extends State<HomeFeedTab> {
     setState(() {
       loading = true;
       errorMsg = null;
+      blockedByHost = false;
     });
     try {
       final res = await http
@@ -148,14 +170,18 @@ class _HomeFeedTabState extends State<HomeFeedTab> {
       if (res.statusCode != 200) {
         errorMsg = 'HTTP ${res.statusCode}';
       } else {
-        final j = jsonDecode(res.body);
-        if (j is Map && j['ok'] == true) {
+        final j = _safeJsonMap(res);
+        if (j['ok'] == true) {
           videos = (j['videos'] as List?) ?? [];
         } else {
-          errorMsg =
-              '${j is Map ? (j['error'] ?? 'API error') : 'Invalid JSON'}';
+          errorMsg = '${j['error'] ?? 'API error'}';
         }
       }
+    } on FormatException catch (e) {
+      blockedByHost = _isBotChallenge(e.message) || e.message.contains('aes.js');
+      errorMsg = blockedByHost
+          ? 'InfinityFree ফ্রি হোস্টিংয়ের aes.js চ্যালেঞ্জ API কল আটকে দিচ্ছে। অ্যাপ থেকে সরাসরি JSON পেতে API অন্য হোস্টিং বা Cloudflare/API-friendly এন্ডপয়েন্টে নিতে হবে।'
+          : e.message;
     } catch (e) {
       errorMsg = '$e';
     }
@@ -244,8 +270,11 @@ class _HomeFeedTabState extends State<HomeFeedTab> {
                         ? ListView(
                             padding: const EdgeInsets.all(16),
                             children: [
-                              Text('Feed error: $errorMsg'),
-                              const SizedBox(height: 10),
+                              Text(
+                                errorMsg!,
+                                style: const TextStyle(height: 1.45),
+                              ),
+                              const SizedBox(height: 12),
                               FilledButton(
                                 style: FilledButton.styleFrom(
                                   backgroundColor: kBrandBlue,
@@ -361,7 +390,7 @@ class _ShortsTabState extends State<ShortsTab> {
       final res =
           await http.get(Uri.parse('$kBaseUrl/api/feed.php?cat=All'));
       if (res.statusCode == 200) {
-        final j = jsonDecode(res.body);
+        final j = _safeJsonMap(res);
         final list = (j['videos'] as List?) ?? [];
         shorts = list
             .where((v) => '${(v as Map)['is_short'] ?? '0'}' == '1')
@@ -509,7 +538,7 @@ class UploadInfoSheet extends StatelessWidget {
           const SizedBox(height: 8),
           Text(
             user == null
-                ? 'ফাইল পিকার দিয়ে সরাসরি ভিডিও আপলোডের আগে Profile ট্যাব থেকে লগইন করুন। ওয়েব আপলোড পেজ: $kBaseUrl/upload.php'
+                ? 'ফাইল পিকার দিয়ে সরাসরি ভিডিও আপলোডের আগে Profile ট্যাব থেকে লগইন/সাইন আপ করুন। ওয়েব আপলোড পেজ: $kBaseUrl/upload.php'
                 : 'Logged in as ${user!['username'] ?? user!['email']}. Web upload: $kBaseUrl/upload.php',
             style: const TextStyle(color: Color(0xFF4B5563)),
           ),
@@ -530,7 +559,7 @@ class UploadInfoSheet extends StatelessWidget {
 
 class ProfileTab extends StatefulWidget {
   final Map<String, dynamic>? user;
-  final ValueChanged?> onAuthChanged;
+  final void Function(Map<String, dynamic>?) onAuthChanged;
 
   const ProfileTab({super.key, this.user, required this.onAuthChanged});
 
@@ -539,31 +568,48 @@ class ProfileTab extends StatefulWidget {
 }
 
 class _ProfileTabState extends State<ProfileTab> {
+  final nameCtrl = TextEditingController();
+  final userCtrl = TextEditingController();
   final emailCtrl = TextEditingController();
   final passCtrl = TextEditingController();
+  bool isSignUp = false;
   bool busy = false;
   String? msg;
 
-  Future<void> login() async {
+  Future<void> submitAuth() async {
     setState(() {
       busy = true;
       msg = null;
     });
     try {
-      final res = await http.post(
-        Uri.parse('$kBaseUrl/api/auth.php'),
-        body: {
-          'action': 'login',
-          'email': emailCtrl.text.trim(),
-          'password': passCtrl.text,
-        },
-      );
-      final j = jsonDecode(res.body);
-      if (j is Map && j['ok'] == true && j['user'] is Map) {
+      final body = isSignUp
+          ? {
+              'action': 'register',
+              'full_name': nameCtrl.text.trim(),
+              'username': userCtrl.text.trim(),
+              'email': emailCtrl.text.trim(),
+              'password': passCtrl.text,
+            }
+          : {
+              'action': 'login',
+              'email': emailCtrl.text.trim(),
+              'password': passCtrl.text,
+            };
+
+      final res = await http
+          .post(Uri.parse('$kBaseUrl/api/auth.php'), body: body)
+          .timeout(const Duration(seconds: 15));
+
+      final j = _safeJsonMap(res);
+      if (j['ok'] == true && j['user'] is Map) {
         widget.onAuthChanged(Map<String, dynamic>.from(j['user'] as Map));
       } else {
-        msg = '${j is Map ? (j['error'] ?? 'Login failed') : 'Login failed'}';
+        msg = '${j['error'] ?? (isSignUp ? 'Sign up failed' : 'Login failed')}';
       }
+    } on FormatException catch (e) {
+      msg = e.message.contains('aes.js')
+          ? 'InfinityFree security challenge (aes.js) ব্লক করছে। ব্রাউজারে $kBaseUrl খুলুন বা API অন্য হোস্টিংয়ে নিন।'
+          : e.message;
     } catch (e) {
       msg = '$e';
     }
@@ -572,6 +618,8 @@ class _ProfileTabState extends State<ProfileTab> {
 
   @override
   void dispose() {
+    nameCtrl.dispose();
+    userCtrl.dispose();
     emailCtrl.dispose();
     passCtrl.dispose();
     super.dispose();
@@ -616,40 +664,68 @@ class _ProfileTabState extends State<ProfileTab> {
     return Scaffold(
       appBar: AppBar(
         backgroundColor: Colors.white,
-        title: const Text(
-          'Sign in',
-          style: TextStyle(fontWeight: FontWeight.w900),
+        title: Text(
+          isSignUp ? 'Create account' : 'Sign in',
+          style: const TextStyle(fontWeight: FontWeight.w900),
         ),
       ),
-      body: Padding(
+      body: ListView(
         padding: const EdgeInsets.all(20),
-        child: Column(
-          children: [
+        children: [
+          SegmentedButton<bool>(
+            segments: const [
+              ButtonSegment(value: false, label: Text('Sign in')),
+              ButtonSegment(value: true, label: Text('Sign up')),
+            ],
+            selected: {isSignUp},
+            onSelectionChanged: (s) => setState(() {
+              isSignUp = s.first;
+              msg = null;
+            }),
+          ),
+          const SizedBox(height: 18),
+          if (isSignUp) ...[
             TextField(
-              controller: emailCtrl,
-              decoration: const InputDecoration(labelText: 'Email or Username'),
+              controller: nameCtrl,
+              decoration: const InputDecoration(labelText: 'Full Name'),
             ),
             const SizedBox(height: 12),
             TextField(
-              controller: passCtrl,
-              obscureText: true,
-              decoration: const InputDecoration(labelText: 'Password'),
+              controller: userCtrl,
+              decoration: const InputDecoration(labelText: 'Username'),
             ),
-            if (msg != null) ...[
-              const SizedBox(height: 10),
-              Text(msg!, style: const TextStyle(color: Colors.red)),
-            ],
-            const SizedBox(height: 18),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton(
-                style: FilledButton.styleFrom(backgroundColor: kBrandBlue),
-                onPressed: busy ? null : login,
-                child: Text(busy ? 'Signing in...' : 'Sign in'),
+            const SizedBox(height: 12),
+          ],
+          TextField(
+            controller: emailCtrl,
+            decoration: InputDecoration(
+              labelText: isSignUp ? 'Email' : 'Email or Username',
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: passCtrl,
+            obscureText: true,
+            decoration: const InputDecoration(labelText: 'Password'),
+          ),
+          if (msg != null) ...[
+            const SizedBox(height: 12),
+            Text(msg!, style: const TextStyle(color: Colors.red, height: 1.4)),
+          ],
+          const SizedBox(height: 20),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: kBrandBlue),
+              onPressed: busy ? null : submitAuth,
+              child: Text(
+                busy
+                    ? (isSignUp ? 'Creating account...' : 'Signing in...')
+                    : (isSignUp ? 'Sign up' : 'Sign in'),
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -669,20 +745,20 @@ class _SearchScreenState extends State<SearchScreen> {
 
   Future<void> runSearch(String q) async {
     if (q.trim().isEmpty) return;
-    final res = await http.get(
-      Uri.parse(
-        '$kBaseUrl/api/search.php?q=${Uri.encodeComponent(q.trim())}',
-      ),
-    );
-    if (res.statusCode == 200) {
-      final j = jsonDecode(res.body);
-      if (mounted && j is Map) {
+    try {
+      final res = await http.get(
+        Uri.parse(
+          '$kBaseUrl/api/search.php?q=${Uri.encodeComponent(q.trim())}',
+        ),
+      );
+      if (res.statusCode == 200 && mounted) {
+        final j = _safeJsonMap(res);
         setState(() {
           channels = (j['channels'] as List?) ?? [];
           videos = (j['videos'] as List?) ?? [];
         });
       }
-    }
+    } catch (_) {}
   }
 
   @override
@@ -763,7 +839,7 @@ class WatchScreen extends StatefulWidget {
 }
 
 class _WatchScreenState extends State<WatchScreen> {
-  Map<dynamic, dynamic>? data;
+  Map<String, dynamic>? data;
   VideoPlayerController? ctrl;
   final commentCtrl = TextEditingController();
 
@@ -774,27 +850,28 @@ class _WatchScreenState extends State<WatchScreen> {
   }
 
   Future<void> load() async {
-    final res = await http.get(
-      Uri.parse('$kBaseUrl/api/watch.php?id=${widget.videoId}'),
-    );
-    if (res.statusCode == 200 && mounted) {
-      final j = jsonDecode(res.body);
-      final map = j is Map ? j : null;
-      final video = map?['video'] as Map?;
-      final url = _resolveUrl(
-        '${video?['video_url'] ?? widget.fallbackVideoUrl}',
+    try {
+      final res = await http.get(
+        Uri.parse('$kBaseUrl/api/watch.php?id=${widget.videoId}'),
       );
-      setState(() => data = map);
-      if (url.isNotEmpty && ctrl == null) {
-        ctrl = VideoPlayerController.networkUrl(Uri.parse(url))
-          ..initialize().then((_) {
-            if (mounted) {
-              ctrl?.play();
-              setState(() {});
-            }
-          });
+      if (res.statusCode == 200 && mounted) {
+        final map = _safeJsonMap(res);
+        final video = map['video'] as Map?;
+        final url = _resolveUrl(
+          '${video?['video_url'] ?? widget.fallbackVideoUrl}',
+        );
+        setState(() => data = map);
+        if (url.isNotEmpty && ctrl == null) {
+          ctrl = VideoPlayerController.networkUrl(Uri.parse(url))
+            ..initialize().then((_) {
+              if (mounted) {
+                ctrl?.play();
+                setState(() {});
+              }
+            });
+        }
       }
-    }
+    } catch (_) {}
   }
 
   @override
