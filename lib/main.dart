@@ -18,7 +18,10 @@ class AuraTubeApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         scaffoldBackgroundColor: Colors.white,
-        colorScheme: ColorScheme.fromSeed(seedColor: kBrandBlue, primary: kBrandBlue),
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: kBrandBlue,
+          primary: kBrandBlue,
+        ),
         useMaterial3: true,
       ),
       home: const MainShell(),
@@ -61,7 +64,7 @@ class _MainShellState extends State<MainShell> {
       body: pages[index],
       bottomNavigationBar: NavigationBar(
         backgroundColor: Colors.white,
-        indicatorColor: kBrandBlue.withOpacity(0.12),
+        indicatorColor: kBrandBlue.withValues(alpha: 0.12),
         selectedIndex: index,
         onDestinationSelected: (i) {
           if (i == 2) {
@@ -71,10 +74,25 @@ class _MainShellState extends State<MainShell> {
           setState(() => index = i == 3 ? 2 : i);
         },
         destinations: const [
-          NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home, color: kBrandBlue), label: 'Home'),
-          NavigationDestination(icon: Icon(Icons.play_circle_outline), selectedIcon: Icon(Icons.play_circle, color: kBrandBlue), label: 'Shorts'),
-          NavigationDestination(icon: Icon(Icons.add_circle_outline), label: 'Upload'),
-          NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person, color: kBrandBlue), label: 'Profile'),
+          NavigationDestination(
+            icon: Icon(Icons.home_outlined),
+            selectedIcon: Icon(Icons.home, color: kBrandBlue),
+            label: 'Home',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.play_circle_outline),
+            selectedIcon: Icon(Icons.play_circle, color: kBrandBlue),
+            label: 'Shorts',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.add_circle_outline),
+            label: 'Upload',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.person_outline),
+            selectedIcon: Icon(Icons.person, color: kBrandBlue),
+            label: 'Profile',
+          ),
         ],
       ),
     );
@@ -95,11 +113,18 @@ class HomeFeedTab extends StatefulWidget {
 }
 
 class _HomeFeedTabState extends State<HomeFeedTab> {
-  final cats = ['All', 'Entertainment', 'Education', 'Natok / Movie', 'Gaming', 'Personal Bloge'];
+  final cats = [
+    'All',
+    'Entertainment',
+    'Education',
+    'Natok / Movie',
+    'Gaming',
+    'Personal Bloge',
+  ];
   String cat = 'All';
   bool loading = true;
   String? errorMsg;
-  List videos = [];
+  List<dynamic> videos = [];
 
   @override
   void initState() {
@@ -114,7 +139,11 @@ class _HomeFeedTabState extends State<HomeFeedTab> {
     });
     try {
       final res = await http
-          .get(Uri.parse('$kBaseUrl/api/feed.php?cat=${Uri.encodeComponent(cat)}'))
+          .get(
+            Uri.parse(
+              '$kBaseUrl/api/feed.php?cat=${Uri.encodeComponent(cat)}',
+            ),
+          )
           .timeout(const Duration(seconds: 15));
       if (res.statusCode != 200) {
         errorMsg = 'HTTP ${res.statusCode}';
@@ -123,7 +152,8 @@ class _HomeFeedTabState extends State<HomeFeedTab> {
         if (j is Map && j['ok'] == true) {
           videos = (j['videos'] as List?) ?? [];
         } else {
-          errorMsg = '${j is Map ? (j['error'] ?? 'API error') : 'Invalid JSON'}';
+          errorMsg =
+              '${j is Map ? (j['error'] ?? 'API error') : 'Invalid JSON'}';
         }
       }
     } catch (e) {
@@ -143,17 +173,33 @@ class _HomeFeedTabState extends State<HomeFeedTab> {
             Container(
               width: 30,
               height: 30,
-              decoration: BoxDecoration(color: kBrandBlue, borderRadius: BorderRadius.circular(8)),
-              child: const Icon(Icons.play_arrow, color: Colors.white, size: 18),
+              decoration: BoxDecoration(
+                color: kBrandBlue,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: const Icon(
+                Icons.play_arrow,
+                color: Colors.white,
+                size: 18,
+              ),
             ),
             const SizedBox(width: 8),
-            const Text('Aura Tube', style: TextStyle(fontWeight: FontWeight.w900, color: Colors.black)),
+            const Text(
+              'Aura Tube',
+              style: TextStyle(
+                fontWeight: FontWeight.w900,
+                color: Colors.black,
+              ),
+            ),
           ],
         ),
         actions: [
           IconButton(
             icon: const Icon(Icons.search, color: Colors.black),
-            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SearchScreen())),
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const SearchScreen()),
+            ),
           ),
         ],
       ),
@@ -174,7 +220,10 @@ class _HomeFeedTabState extends State<HomeFeedTab> {
                   selected: active,
                   selectedColor: kBrandBlue,
                   checkmarkColor: Colors.white,
-                  labelStyle: TextStyle(color: active ? Colors.white : Colors.black, fontWeight: FontWeight.w700),
+                  labelStyle: TextStyle(
+                    color: active ? Colors.white : Colors.black,
+                    fontWeight: FontWeight.w700,
+                  ),
                   onSelected: (_) {
                     cat = c;
                     fetchFeed();
@@ -185,7 +234,9 @@ class _HomeFeedTabState extends State<HomeFeedTab> {
           ),
           Expanded(
             child: loading
-                ? const Center(child: CircularProgressIndicator(color: kBrandBlue))
+                ? const Center(
+                    child: CircularProgressIndicator(color: kBrandBlue),
+                  )
                 : RefreshIndicator(
                     color: kBrandBlue,
                     onRefresh: fetchFeed,
@@ -196,7 +247,9 @@ class _HomeFeedTabState extends State<HomeFeedTab> {
                               Text('Feed error: $errorMsg'),
                               const SizedBox(height: 10),
                               FilledButton(
-                                style: FilledButton.styleFrom(backgroundColor: kBrandBlue),
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: kBrandBlue,
+                                ),
                                 onPressed: fetchFeed,
                                 child: const Text('Retry'),
                               ),
@@ -204,46 +257,73 @@ class _HomeFeedTabState extends State<HomeFeedTab> {
                           )
                         : videos.isEmpty
                             ? ListView(
-                                children: const [SizedBox(height: 120), Center(child: Text('No videos found'))],
+                                children: const [
+                                  SizedBox(height: 120),
+                                  Center(child: Text('No videos found')),
+                                ],
                               )
                             : ListView.builder(
                                 padding: const EdgeInsets.all(12),
                                 itemCount: videos.length,
                                 itemBuilder: (_, i) {
                                   final v = videos[i] as Map;
-                                  final thumb = _resolveUrl('${v['thumb_url'] ?? ''}');
-                                  final videoUrl = _resolveUrl('${v['video_url'] ?? ''}');
+                                  final thumb =
+                                      _resolveUrl('${v['thumb_url'] ?? ''}');
+                                  final videoUrl =
+                                      _resolveUrl('${v['video_url'] ?? ''}');
                                   final vid = int.tryParse('${v['id']}') ?? 0;
                                   return InkWell(
                                     onTap: () => Navigator.push(
                                       context,
                                       MaterialPageRoute(
-                                        builder: (_) => WatchScreen(videoId: vid, fallbackVideoUrl: videoUrl),
+                                        builder: (_) => WatchScreen(
+                                          videoId: vid,
+                                          fallbackVideoUrl: videoUrl,
+                                        ),
                                       ),
                                     ),
                                     child: Padding(
                                       padding: const EdgeInsets.only(bottom: 16),
                                       child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
                                         children: [
                                           ClipRRect(
-                                            borderRadius: BorderRadius.circular(12),
+                                            borderRadius:
+                                                BorderRadius.circular(12),
                                             child: AspectRatio(
                                               aspectRatio: 16 / 9,
                                               child: thumb.isEmpty
-                                                  ? Container(color: Colors.black12)
+                                                  ? Container(
+                                                      color: Colors.black12,
+                                                    )
                                                   : Image.network(
                                                       thumb,
                                                       fit: BoxFit.cover,
-                                                      errorBuilder: (_, __, ___) => Container(color: Colors.black),
+                                                      errorBuilder:
+                                                          (_, __, ___) =>
+                                                              Container(
+                                                                color:
+                                                                    Colors
+                                                                        .black,
+                                                              ),
                                                     ),
                                             ),
                                           ),
                                           const SizedBox(height: 8),
-                                          Text('${v['title'] ?? ''}', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                                          Text(
+                                            '${v['title'] ?? ''}',
+                                            style: const TextStyle(
+                                              fontSize: 15,
+                                              fontWeight: FontWeight.w800,
+                                            ),
+                                          ),
                                           Text(
                                             '${v['creator_name'] ?? 'Creator'} • ${v['views'] ?? 0} views',
-                                            style: const TextStyle(fontSize: 12.5, color: Color(0xFF4B5563)),
+                                            style: const TextStyle(
+                                              fontSize: 12.5,
+                                              color: Color(0xFF4B5563),
+                                            ),
                                           ),
                                         ],
                                       ),
@@ -267,7 +347,7 @@ class ShortsTab extends StatefulWidget {
 }
 
 class _ShortsTabState extends State<ShortsTab> {
-  List shorts = [];
+  List<dynamic> shorts = [];
   bool loading = true;
 
   @override
@@ -278,11 +358,14 @@ class _ShortsTabState extends State<ShortsTab> {
 
   Future<void> loadShorts() async {
     try {
-      final res = await http.get(Uri.parse('$kBaseUrl/api/feed.php?cat=All'));
+      final res =
+          await http.get(Uri.parse('$kBaseUrl/api/feed.php?cat=All'));
       if (res.statusCode == 200) {
         final j = jsonDecode(res.body);
         final list = (j['videos'] as List?) ?? [];
-        shorts = list.where((v) => '${(v as Map)['is_short'] ?? '0'}' == '1').toList();
+        shorts = list
+            .where((v) => '${(v as Map)['is_short'] ?? '0'}' == '1')
+            .toList();
         if (shorts.isEmpty) shorts = list;
       }
     } catch (_) {}
@@ -291,8 +374,14 @@ class _ShortsTabState extends State<ShortsTab> {
 
   @override
   Widget build(BuildContext context) {
-    if (loading) return const Center(child: CircularProgressIndicator(color: kBrandBlue));
-    if (shorts.isEmpty) return const Center(child: Text('No shorts available'));
+    if (loading) {
+      return const Center(
+        child: CircularProgressIndicator(color: kBrandBlue),
+      );
+    }
+    if (shorts.isEmpty) {
+      return const Center(child: Text('No shorts available'));
+    }
     return PageView.builder(
       scrollDirection: Axis.vertical,
       itemCount: shorts.length,
@@ -313,7 +402,13 @@ class ShortVideoItem extends StatefulWidget {
   final String title;
   final String creator;
   final String videoUrl;
-  const ShortVideoItem({super.key, required this.title, required this.creator, required this.videoUrl});
+
+  const ShortVideoItem({
+    super.key,
+    required this.title,
+    required this.creator,
+    required this.videoUrl,
+  });
 
   @override
   State<ShortVideoItem> createState() => _ShortVideoItemState();
@@ -352,9 +447,16 @@ class _ShortVideoItemState extends State<ShortVideoItem> {
         fit: StackFit.expand,
         children: [
           if (ready)
-            Center(child: AspectRatio(aspectRatio: ctrl!.value.aspectRatio, child: VideoPlayer(ctrl!)))
+            Center(
+              child: AspectRatio(
+                aspectRatio: ctrl!.value.aspectRatio,
+                child: VideoPlayer(ctrl!),
+              ),
+            )
           else
-            const Center(child: CircularProgressIndicator(color: Colors.white)),
+            const Center(
+              child: CircularProgressIndicator(color: Colors.white),
+            ),
           Positioned(
             left: 16,
             right: 16,
@@ -362,9 +464,22 @@ class _ShortVideoItemState extends State<ShortVideoItem> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(widget.creator, style: const TextStyle(color: Colors.white70, fontWeight: FontWeight.w700)),
+                Text(
+                  widget.creator,
+                  style: const TextStyle(
+                    color: Colors.white70,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
                 const SizedBox(height: 4),
-                Text(widget.title, style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w800)),
+                Text(
+                  widget.title,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
               ],
             ),
           ),
@@ -376,6 +491,7 @@ class _ShortVideoItemState extends State<ShortVideoItem> {
 
 class UploadInfoSheet extends StatelessWidget {
   final Map<String, dynamic>? user;
+
   const UploadInfoSheet({super.key, this.user});
 
   @override
@@ -386,7 +502,10 @@ class UploadInfoSheet extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Upload Video', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
+          const Text(
+            'Upload Video',
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
+          ),
           const SizedBox(height: 8),
           Text(
             user == null
@@ -412,6 +531,7 @@ class UploadInfoSheet extends StatelessWidget {
 class ProfileTab extends StatefulWidget {
   final Map<String, dynamic>? user;
   final ValueChanged?> onAuthChanged;
+
   const ProfileTab({super.key, this.user, required this.onAuthChanged});
 
   @override
@@ -432,13 +552,17 @@ class _ProfileTabState extends State<ProfileTab> {
     try {
       final res = await http.post(
         Uri.parse('$kBaseUrl/api/auth.php'),
-        body: {'action': 'login', 'email': emailCtrl.text.trim(), 'password': passCtrl.text},
+        body: {
+          'action': 'login',
+          'email': emailCtrl.text.trim(),
+          'password': passCtrl.text,
+        },
       );
       final j = jsonDecode(res.body);
       if (j is Map && j['ok'] == true && j['user'] is Map) {
-        widget.onAuthChanged(Map<String, dynamic>.from(j['user']));
+        widget.onAuthChanged(Map<String, dynamic>.from(j['user'] as Map));
       } else {
-        msg = '${j['error'] ?? 'Login failed'}';
+        msg = '${j is Map ? (j['error'] ?? 'Login failed') : 'Login failed'}';
       }
     } catch (e) {
       msg = '$e';
@@ -447,17 +571,36 @@ class _ProfileTabState extends State<ProfileTab> {
   }
 
   @override
+  void dispose() {
+    emailCtrl.dispose();
+    passCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     if (widget.user != null) {
       final u = widget.user!;
       return Scaffold(
-        appBar: AppBar(backgroundColor: Colors.white, title: const Text('Profile', style: TextStyle(fontWeight: FontWeight.w900))),
+        appBar: AppBar(
+          backgroundColor: Colors.white,
+          title: const Text(
+            'Profile',
+            style: TextStyle(fontWeight: FontWeight.w900),
+          ),
+        ),
         body: Padding(
           padding: const EdgeInsets.all(20),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('${u['full_name'] ?? 'Creator'}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
+              Text(
+                '${u['full_name'] ?? 'Creator'}',
+                style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
               Text('@${u['username'] ?? ''} • ID #${u['id'] ?? ''}'),
               const SizedBox(height: 20),
               OutlinedButton(
@@ -471,14 +614,27 @@ class _ProfileTabState extends State<ProfileTab> {
     }
 
     return Scaffold(
-      appBar: AppBar(backgroundColor: Colors.white, title: const Text('Sign in', style: TextStyle(fontWeight: FontWeight.w900))),
+      appBar: AppBar(
+        backgroundColor: Colors.white,
+        title: const Text(
+          'Sign in',
+          style: TextStyle(fontWeight: FontWeight.w900),
+        ),
+      ),
       body: Padding(
         padding: const EdgeInsets.all(20),
         child: Column(
           children: [
-            TextField(controller: emailCtrl, decoration: const InputDecoration(labelText: 'Email or Username')),
+            TextField(
+              controller: emailCtrl,
+              decoration: const InputDecoration(labelText: 'Email or Username'),
+            ),
             const SizedBox(height: 12),
-            TextField(controller: passCtrl, obscureText: true, decoration: const InputDecoration(labelText: 'Password')),
+            TextField(
+              controller: passCtrl,
+              obscureText: true,
+              decoration: const InputDecoration(labelText: 'Password'),
+            ),
             if (msg != null) ...[
               const SizedBox(height: 10),
               Text(msg!, style: const TextStyle(color: Colors.red)),
@@ -501,27 +657,38 @@ class _ProfileTabState extends State<ProfileTab> {
 
 class SearchScreen extends StatefulWidget {
   const SearchScreen({super.key});
+
   @override
   State<SearchScreen> createState() => _SearchScreenState();
 }
 
 class _SearchScreenState extends State<SearchScreen> {
   final ctrl = TextEditingController();
-  List channels = [];
-  List videos = [];
+  List<dynamic> channels = [];
+  List<dynamic> videos = [];
 
   Future<void> runSearch(String q) async {
     if (q.trim().isEmpty) return;
-    final res = await http.get(Uri.parse('$kBaseUrl/api/search.php?q=${Uri.encodeComponent(q.trim())}'));
+    final res = await http.get(
+      Uri.parse(
+        '$kBaseUrl/api/search.php?q=${Uri.encodeComponent(q.trim())}',
+      ),
+    );
     if (res.statusCode == 200) {
       final j = jsonDecode(res.body);
-      if (mounted) {
+      if (mounted && j is Map) {
         setState(() {
           channels = (j['channels'] as List?) ?? [];
           videos = (j['videos'] as List?) ?? [];
         });
       }
     }
+  }
+
+  @override
+  void dispose() {
+    ctrl.dispose();
+    super.dispose();
   }
 
   @override
@@ -532,32 +699,49 @@ class _SearchScreenState extends State<SearchScreen> {
         title: TextField(
           controller: ctrl,
           autofocus: true,
-          decoration: const InputDecoration(hintText: 'Search ID, @username, video...', border: InputBorder.none),
+          decoration: const InputDecoration(
+            hintText: 'Search ID, @username, video...',
+            border: InputBorder.none,
+          ),
           onSubmitted: runSearch,
         ),
       ),
       body: ListView(
         padding: const EdgeInsets.all(12),
         children: [
-          if (channels.isNotEmpty) const Text('Channels', style: TextStyle(fontWeight: FontWeight.w800)),
-          ...channels.map((c) => ListTile(
-                title: Text('${c['full_name'] ?? ''}'),
-                subtitle: Text('@${c['username'] ?? ''} • ID #${c['id']}'),
-              )),
-          if (videos.isNotEmpty) const Text('Videos', style: TextStyle(fontWeight: FontWeight.w800)),
-          ...videos.map((v) => ListTile(
-                title: Text('${v['title'] ?? ''}'),
-                subtitle: Text('${v['views'] ?? 0} views'),
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => WatchScreen(
-                      videoId: int.tryParse('${v['id']}') ?? 0,
-                      fallbackVideoUrl: _resolveUrl('${v['video_url'] ?? ''}'),
-                    ),
+          if (channels.isNotEmpty)
+            const Text(
+              'Channels',
+              style: TextStyle(fontWeight: FontWeight.w800),
+            ),
+          ...channels.map((c) {
+            final map = c as Map;
+            return ListTile(
+              title: Text('${map['full_name'] ?? ''}'),
+              subtitle: Text('@${map['username'] ?? ''} • ID #${map['id']}'),
+            );
+          }),
+          if (videos.isNotEmpty)
+            const Text(
+              'Videos',
+              style: TextStyle(fontWeight: FontWeight.w800),
+            ),
+          ...videos.map((v) {
+            final map = v as Map;
+            return ListTile(
+              title: Text('${map['title'] ?? ''}'),
+              subtitle: Text('${map['views'] ?? 0} views'),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => WatchScreen(
+                    videoId: int.tryParse('${map['id']}') ?? 0,
+                    fallbackVideoUrl: _resolveUrl('${map['video_url'] ?? ''}'),
                   ),
                 ),
-              )),
+              ),
+            );
+          }),
         ],
       ),
     );
@@ -567,14 +751,19 @@ class _SearchScreenState extends State<SearchScreen> {
 class WatchScreen extends StatefulWidget {
   final int videoId;
   final String fallbackVideoUrl;
-  const WatchScreen({super.key, required this.videoId, this.fallbackVideoUrl = ''});
+
+  const WatchScreen({
+    super.key,
+    required this.videoId,
+    this.fallbackVideoUrl = '',
+  });
 
   @override
   State<WatchScreen> createState() => _WatchScreenState();
 }
 
 class _WatchScreenState extends State<WatchScreen> {
-  Map? data;
+  Map<dynamic, dynamic>? data;
   VideoPlayerController? ctrl;
   final commentCtrl = TextEditingController();
 
@@ -585,12 +774,17 @@ class _WatchScreenState extends State<WatchScreen> {
   }
 
   Future<void> load() async {
-    final res = await http.get(Uri.parse('$kBaseUrl/api/watch.php?id=${widget.videoId}'));
+    final res = await http.get(
+      Uri.parse('$kBaseUrl/api/watch.php?id=${widget.videoId}'),
+    );
     if (res.statusCode == 200 && mounted) {
       final j = jsonDecode(res.body);
-      final video = (j is Map ? j['video'] : null) as Map?;
-      final url = _resolveUrl('${video?['video_url'] ?? widget.fallbackVideoUrl}');
-      setState(() => data = j is Map ? j : null);
+      final map = j is Map ? j : null;
+      final video = map?['video'] as Map?;
+      final url = _resolveUrl(
+        '${video?['video_url'] ?? widget.fallbackVideoUrl}',
+      );
+      setState(() => data = map);
       if (url.isNotEmpty && ctrl == null) {
         ctrl = VideoPlayerController.networkUrl(Uri.parse(url))
           ..initialize().then((_) {
@@ -617,7 +811,10 @@ class _WatchScreenState extends State<WatchScreen> {
     final ready = ctrl?.value.isInitialized == true;
 
     return Scaffold(
-      appBar: AppBar(backgroundColor: Colors.white, title: Text('${video?['title'] ?? 'Watch'}')),
+      appBar: AppBar(
+        backgroundColor: Colors.white,
+        title: Text('${video?['title'] ?? 'Watch'}'),
+      ),
       body: ListView(
         children: [
           AspectRatio(
@@ -626,10 +823,16 @@ class _WatchScreenState extends State<WatchScreen> {
               color: Colors.black,
               child: ready
                   ? GestureDetector(
-                      onTap: () => setState(() => ctrl!.value.isPlaying ? ctrl!.pause() : ctrl!.play()),
+                      onTap: () => setState(
+                        () => ctrl!.value.isPlaying
+                            ? ctrl!.pause()
+                            : ctrl!.play(),
+                      ),
                       child: VideoPlayer(ctrl!),
                     )
-                  : const Center(child: CircularProgressIndicator(color: Colors.white)),
+                  : const Center(
+                      child: CircularProgressIndicator(color: Colors.white),
+                    ),
             ),
           ),
           if (video != null)
@@ -638,19 +841,33 @@ class _WatchScreenState extends State<WatchScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('${video['title'] ?? ''}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
+                  Text(
+                    '${video['title'] ?? ''}',
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
                   const SizedBox(height: 6),
-                  Text('@${video['username'] ?? video['creator_name'] ?? 'creator'} • ${video['views'] ?? 0} views • Likes: ${data?['likes'] ?? 0}'),
+                  Text(
+                    '@${video['username'] ?? video['creator_name'] ?? 'creator'} • ${video['views'] ?? 0} views • Likes: ${data?['likes'] ?? 0}',
+                  ),
                   const SizedBox(height: 12),
                   Text('${video['description'] ?? ''}'),
                   const Divider(height: 28),
-                  const Text('Comments', style: TextStyle(fontWeight: FontWeight.w800)),
-                  ...comments.map((c) => ListTile(
-                        dense: true,
-                        contentPadding: EdgeInsets.zero,
-                        title: Text('${(c as Map)['comment_text'] ?? c['body'] ?? ''}'),
-                        subtitle: Text('@${c['username'] ?? 'user'}'),
-                      )),
+                  const Text(
+                    'Comments',
+                    style: TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                  ...comments.map((c) {
+                    final map = c as Map;
+                    return ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      title: Text('${map['comment_text'] ?? map['body'] ?? ''}'),
+                      subtitle: Text('@${map['username'] ?? 'user'}'),
+                    );
+                  }),
                 ],
               ),
             ),
