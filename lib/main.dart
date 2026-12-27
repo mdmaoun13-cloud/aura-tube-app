@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:video_player/video_player.dart';
 
-const String kBaseUrl = 'https://auratube.xo.je';
+const String kBaseUrl = 'https://maoun.top';
 const Color kBrandBlue = Color(0xFF0035FF);
 
 void main() => runApp(const AuraTubeApp());
@@ -65,7 +65,7 @@ class _MainShellState extends State<MainShell> {
       bottomNavigationBar: NavigationBar(
         backgroundColor: Colors.white,
         indicatorColor: kBrandBlue.withOpacity(0.12),
-        selectedIndex: index,
+        selectedIndex: index == 2 ? 3 : index,
         onDestinationSelected: (i) {
           if (i == 2) {
             _openUploadSheet();
@@ -116,7 +116,7 @@ bool _isBotChallenge(String body) {
 Map<String, dynamic> _safeJsonMap(http.Response res) {
   if (_isBotChallenge(res.body)) {
     throw const FormatException(
-      'InfinityFree security challenge (aes.js) returned HTML instead of JSON.',
+      'Host security challenge (aes.js) returned HTML instead of JSON.',
     );
   }
   final decoded = jsonDecode(res.body);
@@ -180,7 +180,7 @@ class _HomeFeedTabState extends State<HomeFeedTab> {
     } on FormatException catch (e) {
       blockedByHost = _isBotChallenge(e.message) || e.message.contains('aes.js');
       errorMsg = blockedByHost
-          ? 'InfinityFree ফ্রি হোস্টিংয়ের aes.js চ্যালেঞ্জ API কল আটকে দিচ্ছে। অ্যাপ থেকে সরাসরি JSON পেতে API অন্য হোস্টিং বা Cloudflare/API-friendly এন্ডপয়েন্টে নিতে হবে।'
+          ? 'হোস্টিংয়ের aes.js চ্যালেঞ্জ API কল আটকে দিচ্ছে।'
           : e.message;
     } catch (e) {
       errorMsg = '$e';
@@ -332,9 +332,8 @@ class _HomeFeedTabState extends State<HomeFeedTab> {
                                                       errorBuilder:
                                                           (_, __, ___) =>
                                                               Container(
-                                                                color:
-                                                                    Colors
-                                                                        .black,
+                                                                color: Colors
+                                                                    .black,
                                                               ),
                                                     ),
                                             ),
@@ -568,15 +567,20 @@ class ProfileTab extends StatefulWidget {
 }
 
 class _ProfileTabState extends State<ProfileTab> {
+  final _formKey = GlobalKey<FormState>();
   final nameCtrl = TextEditingController();
   final userCtrl = TextEditingController();
   final emailCtrl = TextEditingController();
   final passCtrl = TextEditingController();
   bool isSignUp = false;
+  bool obscurePass = true;
   bool busy = false;
   String? msg;
 
   Future<void> submitAuth() async {
+    FocusScope.of(context).unfocus();
+    if (!_formKey.currentState!.validate()) return;
+
     setState(() {
       busy = true;
       msg = null;
@@ -586,7 +590,7 @@ class _ProfileTabState extends State<ProfileTab> {
           ? {
               'action': 'register',
               'full_name': nameCtrl.text.trim(),
-              'username': userCtrl.text.trim(),
+              'username': userCtrl.text.trim().replaceFirst('@', ''),
               'email': emailCtrl.text.trim(),
               'password': passCtrl.text,
             }
@@ -608,12 +612,39 @@ class _ProfileTabState extends State<ProfileTab> {
       }
     } on FormatException catch (e) {
       msg = e.message.contains('aes.js')
-          ? 'InfinityFree security challenge (aes.js) ব্লক করছে। ব্রাউজারে $kBaseUrl খুলুন বা API অন্য হোস্টিংয়ে নিন।'
+          ? 'হোস্টিংয়ের aes.js চ্যালেঞ্জ ব্লক করছে।'
           : e.message;
     } catch (e) {
       msg = '$e';
     }
     if (mounted) setState(() => busy = false);
+  }
+
+  InputDecoration _inputDecoration(
+    String label,
+    IconData icon, {
+    Widget? suffix,
+  }) {
+    return InputDecoration(
+      labelText: label,
+      prefixIcon: Icon(icon, size: 20, color: const Color(0xFF4B5563)),
+      suffixIcon: suffix,
+      filled: true,
+      fillColor: const Color(0xFFF8FAFC),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: kBrandBlue, width: 1.6),
+      ),
+    );
   }
 
   @override
@@ -630,8 +661,10 @@ class _ProfileTabState extends State<ProfileTab> {
     if (widget.user != null) {
       final u = widget.user!;
       return Scaffold(
+        backgroundColor: Colors.white,
         appBar: AppBar(
           backgroundColor: Colors.white,
+          surfaceTintColor: Colors.white,
           title: const Text(
             'Profile',
             style: TextStyle(fontWeight: FontWeight.w900),
@@ -642,18 +675,56 @@ class _ProfileTabState extends State<ProfileTab> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                '${u['full_name'] ?? 'Creator'}',
-                style: const TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w900,
-                ),
+              Row(
+                children: [
+                  CircleAvatar(
+                    radius: 28,
+                    backgroundColor: kBrandBlue.withOpacity(0.12),
+                    child: const Icon(
+                      Icons.person,
+                      color: kBrandBlue,
+                      size: 30,
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${u['full_name'] ?? 'Creator'}',
+                          style: const TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                        Text(
+                          '@${u['username'] ?? ''} • ID #${u['id'] ?? ''}',
+                          style: const TextStyle(color: Color(0xFF4B5563)),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-              Text('@${u['username'] ?? ''} • ID #${u['id'] ?? ''}'),
-              const SizedBox(height: 20),
-              OutlinedButton(
-                onPressed: () => widget.onAuthChanged(null),
-                child: const Text('Logout'),
+              const SizedBox(height: 24),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: const Color(0xFFB91C1C),
+                    side: const BorderSide(color: Color(0xFFFECACA)),
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  onPressed: () => widget.onAuthChanged(null),
+                  child: const Text(
+                    'Logout',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                ),
               ),
             ],
           ),
@@ -662,70 +733,208 @@ class _ProfileTabState extends State<ProfileTab> {
     }
 
     return Scaffold(
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        title: Text(
-          isSignUp ? 'Create account' : 'Sign in',
-          style: const TextStyle(fontWeight: FontWeight.w900),
+      backgroundColor: Colors.white,
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
+          child: Form(
+            key: _formKey,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(
+                        color: kBrandBlue,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Icon(
+                        Icons.play_arrow,
+                        color: Colors.white,
+                        size: 24,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    const Text(
+                      'Aura Tube',
+                      style: TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w900,
+                        color: Colors.black,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 24),
+                Text(
+                  isSignUp ? 'Create your channel' : 'Sign in to Aura Tube',
+                  style: const TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.w900,
+                    color: Colors.black,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  isSignUp
+                      ? 'Upload videos, share shorts, and connect with creators.'
+                      : 'Access your profile, likes, and followed creators.',
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    color: Color(0xFF4B5563),
+                    height: 1.4,
+                  ),
+                ),
+                const SizedBox(height: 20),
+                SizedBox(
+                  width: double.infinity,
+                  child: SegmentedButton<bool>(
+                    segments: const [
+                      ButtonSegment(value: false, label: Text('Sign in')),
+                      ButtonSegment(value: true, label: Text('Sign up')),
+                    ],
+                    selected: {isSignUp},
+                    style: ButtonStyle(
+                      backgroundColor:
+                          WidgetStateProperty.resolveWith((states) {
+                        if (states.contains(WidgetState.selected)) {
+                          return kBrandBlue.withOpacity(0.12);
+                        }
+                        return Colors.white;
+                      }),
+                      foregroundColor:
+                          WidgetStateProperty.resolveWith((states) {
+                        if (states.contains(WidgetState.selected)) {
+                          return kBrandBlue;
+                        }
+                        return const Color(0xFF334155);
+                      }),
+                    ),
+                    onSelectionChanged: (s) => setState(() {
+                      isSignUp = s.first;
+                      msg = null;
+                    }),
+                  ),
+                ),
+                const SizedBox(height: 20),
+                if (isSignUp) ...[
+                  TextFormField(
+                    controller: nameCtrl,
+                    textInputAction: TextInputAction.next,
+                    decoration: _inputDecoration(
+                      'Full Name',
+                      Icons.badge_outlined,
+                    ),
+                    validator: (v) => (v == null || v.trim().isEmpty)
+                        ? 'Enter your full name'
+                        : null,
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: userCtrl,
+                    textInputAction: TextInputAction.next,
+                    decoration: _inputDecoration(
+                      'Username',
+                      Icons.alternate_email,
+                    ),
+                    validator: (v) => (v == null || v.trim().length < 3)
+                        ? 'At least 3 characters'
+                        : null,
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                TextFormField(
+                  controller: emailCtrl,
+                  keyboardType: TextInputType.emailAddress,
+                  textInputAction: TextInputAction.next,
+                  decoration: _inputDecoration(
+                    isSignUp ? 'Email Address' : 'Email or Username',
+                    Icons.mail_outline,
+                  ),
+                  validator: (v) => (v == null || v.trim().isEmpty)
+                      ? 'This field is required'
+                      : null,
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: passCtrl,
+                  obscureText: obscurePass,
+                  textInputAction: TextInputAction.done,
+                  onFieldSubmitted: (_) => busy ? null : submitAuth(),
+                  decoration: _inputDecoration(
+                    'Password',
+                    Icons.lock_outline,
+                    suffix: IconButton(
+                      icon: Icon(
+                        obscurePass ? Icons.visibility_off : Icons.visibility,
+                        color: const Color(0xFF64748B),
+                      ),
+                      onPressed: () =>
+                          setState(() => obscurePass = !obscurePass),
+                    ),
+                  ),
+                  validator: (v) => (v == null || v.length < 6)
+                      ? 'Minimum 6 characters'
+                      : null,
+                ),
+                if (msg != null) ...[
+                  const SizedBox(height: 14),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFEF2F2),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: const Color(0xFFFECACA)),
+                    ),
+                    child: Text(
+                      msg!,
+                      style: const TextStyle(
+                        color: Color(0xFFB91C1C),
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        height: 1.35,
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 22),
+                SizedBox(
+                  width: double.infinity,
+                  height: 48,
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: kBrandBlue,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    onPressed: busy ? null : submitAuth,
+                    child: busy
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2.2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : Text(
+                            isSignUp ? 'Create Account' : 'Sign In',
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          SegmentedButton<bool>(
-            segments: const [
-              ButtonSegment(value: false, label: Text('Sign in')),
-              ButtonSegment(value: true, label: Text('Sign up')),
-            ],
-            selected: {isSignUp},
-            onSelectionChanged: (s) => setState(() {
-              isSignUp = s.first;
-              msg = null;
-            }),
-          ),
-          const SizedBox(height: 18),
-          if (isSignUp) ...[
-            TextField(
-              controller: nameCtrl,
-              decoration: const InputDecoration(labelText: 'Full Name'),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: userCtrl,
-              decoration: const InputDecoration(labelText: 'Username'),
-            ),
-            const SizedBox(height: 12),
-          ],
-          TextField(
-            controller: emailCtrl,
-            decoration: InputDecoration(
-              labelText: isSignUp ? 'Email' : 'Email or Username',
-            ),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: passCtrl,
-            obscureText: true,
-            decoration: const InputDecoration(labelText: 'Password'),
-          ),
-          if (msg != null) ...[
-            const SizedBox(height: 12),
-            Text(msg!, style: const TextStyle(color: Colors.red, height: 1.4)),
-          ],
-          const SizedBox(height: 20),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: kBrandBlue),
-              onPressed: busy ? null : submitAuth,
-              child: Text(
-                busy
-                    ? (isSignUp ? 'Creating account...' : 'Signing in...')
-                    : (isSignUp ? 'Sign up' : 'Sign in'),
-              ),
-            ),
-          ),
-        ],
       ),
     );
   }
