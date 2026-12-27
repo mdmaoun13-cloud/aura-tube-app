@@ -29,7 +29,7 @@ class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
   @override
-  State<HomeScreen> createState() => _HomeScreenState();
+  State<HomeScreen> createStateState() => _HomeScreenState();
 }
 
 class _HomeScreenState extends State<HomeScreen> {
@@ -120,7 +120,10 @@ class _HomeScreenState extends State<HomeScreen> {
                         final thumb = '${v['thumb_url'] ?? ''}';
                         final imgUrl = thumb.startsWith('http') ? thumb : '$kBaseUrl/$thumb';
                         return InkWell(
-                          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => WatchScreen(videoId: int.tryParse('${v['id']}') ?? 0))),
+                          onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(builder: (_) => WatchScreen(videoId: int.tryParse('${v['id']}') ?? 0)),
+                          ),
                           child: Padding(
                             padding: const EdgeInsets.only(bottom: 16),
                             child: Column(
@@ -130,12 +133,19 @@ class _HomeScreenState extends State<HomeScreen> {
                                   borderRadius: BorderRadius.circular(12),
                                   child: AspectRatio(
                                     aspectRatio: 16 / 9,
-                                    child: Image.network(imgUrl, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(color: Colors.black)),
+                                    child: Image.network(
+                                      imgUrl,
+                                      fit: BoxFit.cover,
+                                      errorBuilder: (_, __, ___) => Container(color: Colors.black),
+                                    ),
                                   ),
                                 ),
                                 const SizedBox(height: 8),
                                 Text('${v['title'] ?? ''}', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
-                                Text('${v['creator_name'] ?? 'Creator'} • ${v['views'] ?? 0} views', style: const TextStyle(fontSize: 12.5, color: Color(0xFF4B5563))),
+                                Text(
+                                  '${v['creator_name'] ?? 'Creator'} • ${v['views'] ?? 0} views',
+                                  style: const TextStyle(fontSize: 12.5, color: Color(0xFF4B5563)),
+                                ),
                               ],
                             ),
                           ),
@@ -190,15 +200,18 @@ class _SearchScreenState extends State<SearchScreen> {
         children: [
           if (channels.isNotEmpty) const Text('Channels', style: TextStyle(fontWeight: FontWeight.w800)),
           ...channels.map((c) => ListTile(
-            title: Text('${c['full_name'] ?? ''}'),
-            subtitle: Text('@${c['username'] ?? ''} • ID #${c['id']}'),
-          )),
+                title: Text('${c['full_name'] ?? ''}'),
+                subtitle: Text('@${c['username'] ?? ''} • ID #${c['id']}'),
+              )),
           if (videos.isNotEmpty) const Text('Videos', style: TextStyle(fontWeight: FontWeight.w800)),
           ...videos.map((v) => ListTile(
-            title: Text('${v['title'] ?? ''}'),
-            subtitle: Text('${v['views'] ?? 0} views'),
-            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => WatchScreen(videoId: int.tryParse('${v['id']}') ?? 0))),
-          )),
+                title: Text('${v['title'] ?? ''}'),
+                subtitle: Text('${v['views'] ?? 0} views'),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => WatchScreen(videoId: int.tryParse('${v['id']}') ?? 0)),
+                ),
+              )),
         ],
       ),
     );
@@ -245,4 +258,3 @@ class _WatchScreenState extends State<WatchScreen> {
     );
   }
 }
-`
