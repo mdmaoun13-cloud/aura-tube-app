@@ -23,6 +23,16 @@ jobs:
           if [ ! -f android/app/build.gradle ] && [ ! -f android/app/build.gradle.kts ]; then
             flutter create . --project-name aura_tube --platforms=android
           fi
+      - name: Patch Dart file safely
+        run: |
+          python3 -c '
+          p = "lib/main.dart"
+          s = open(p, encoding="utf-8").read()
+          s = s.replace("ValueChanged?>", "void Function(Map<String, dynamic>?)")
+          s = s.replace("ValueChanged?>", "void Function(Map<String, dynamic>?)")
+          s = s.replace(".withValues(alpha: 0.12)", ".withOpacity(0.12)")
+          open(p, "w", encoding="utf-8").write(s)
+          '
       - run: flutter pub get
       - run: flutter build apk --debug
       - uses: actions/upload-artifact@v4
