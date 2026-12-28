@@ -2,7 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:video_player/video_player.dart';
+import 'package:webview_flutter/webview_flutter.dart';
 
 const String kBaseUrl = 'https://maoun.top';
 const Color kBrandBlue = Color(0xFF0035FF);
@@ -34,28 +36,34 @@ class AuraTubeApp extends StatelessWidget {
           bodySmall: TextStyle(fontSize: 12, color: kMutedText),
         ),
       ),
-      home: const MainShell(),
+      home: const LoadingScreen(),
     );
   }
 }
 
-class ApiClient {
-  static final Map<String, String> _cookies = {};
+class SessionStore {
+  static const _userKey = 'aura_user_json';
+  static const _cookieKey = 'aura_cookie_str';
+  static Map<String, String> _cookies = {};
 
-  static Map<String, String> headers({bool form = false}) {
-    final h = <String, String>{
-      'Accept': 'application/json, text/html, */*',
-    };
-    if (form) {
-      h['Content-Type'] = 'application/x-www-form-urlencoded; charset=utf-8';
+  static Future<void> init() async {
+    final prefs = await SharedPreferences.getInstance();
+    final rawCookie = prefs.getString(_cookieKey) ?? '';
+    _cookies = {};
+    if (rawCookie.isNotEmpty) {
+      for (final part in rawCookie.split(';')) {
+        final idx = part.indexOf('=');
+        if (idx > 0) {
+          _cookies[part.substring(0, idx).trim()] = part.substring(idx + 1).trim();
+        }
+      }
     }
-    if (_cookies.isNotEmpty) {
-      h['Cookie'] = _cookies.entries.map((e) => '${e.key}=${e.value}').join('; ');
-    }
-    return h;
   }
 
-  static void _saveCookies(http.Response res) {
+  static String get cookieHeader =>
+      _cookies.entries.map((e) => '${e.key}=${e.value}').join('; ');
+
+  static Future<void> saveCookiesFromResponse(http.Response res) async {
     final raw = res.headers['set-cookie'];
     if (raw == null || raw.isEmpty) return;
     for (final part in raw.split(',')) {
@@ -69,13 +77,59 @@ class ApiClient {
         }
       }
     }
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_cookieKey, cookieHeader);
+  }
+
+  static Future<void> saveUser(Map<String, dynamic>? user) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (user == null) {
+      await prefs.remove(_userKey);
+    } else {
+      await prefs.setString(_userKey, jsonEncode(user));
+    }
+  }
+
+  static Future?> loadUser() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_userKey);
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map<String, dynamic>) return decoded;
+      if (decoded is Map) return Map<String, dynamic>.from(decoded);
+    } catch (_) {}
+    return null;
+  }
+
+  static Future<void> clearAll() async {
+    _cookies.clear();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_userKey);
+    await prefs.remove(_cookieKey);
+  }
+}
+
+class ApiClient {
+  static Map<String, String> headers({bool form = false}) {
+    final h = <String, String>{
+      'Accept': 'application/json, text/html, */*',
+    };
+    if (form) {
+      h['Content-Type'] = 'application/x-www-form-urlencoded; charset=utf-8';
+    }
+    final cookie = SessionStore.cookieHeader;
+    if (cookie.isNotEmpty) {
+      h['Cookie'] = cookie;
+    }
+    return h;
   }
 
   static Future<http.Response> get(String path) async {
     final res = await http
         .get(Uri.parse(_resolveUrl(path)), headers: headers())
         .timeout(const Duration(seconds: 18));
-    _saveCookies(res);
+    await SessionStore.saveCookiesFromResponse(res);
     return res;
   }
 
@@ -87,11 +141,9 @@ class ApiClient {
           body: body,
         )
         .timeout(const Duration(seconds: 18));
-    _saveCookies(res);
+    await SessionStore.saveCookiesFromResponse(res);
     return res;
   }
-
-  static void clearSession() => _cookies.clear();
 }
 
 String _resolveUrl(String raw) {
@@ -121,8 +173,78 @@ Map<String, dynamic> _safeJsonMap(http.Response res) {
   throw const FormatException('Invalid JSON response.');
 }
 
+class LoadingScreen extends StatefulWidget {
+  const LoadingScreen({super.key});
+
+  @override
+  State<LoadingScreen> createState() => _LoadingScreenState();
+}
+
+class _LoadingScreenState extends State<LoadingScreen> {
+  @override
+  void initState() {
+    super.initState();
+    _boot();
+  }
+
+  Future<void> _boot() async {
+    await SessionStore.init();
+    final savedUser = await SessionStore.loadUser();
+    await Future.delayed(const Duration(milliseconds: 900));
+    if (!mounted) return;
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(builder: (_) => MainShell(initialUser: savedUser)),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.white,
+      body: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(20),
+              child: Image.asset(
+                'assets/logo.png',
+                width: 92,
+                height: 92,
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => Container(
+                  width: 92,
+                  height: 92,
+                  decoration: BoxDecoration(
+                    color: kBrandBlue,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: const Icon(Icons.play_arrow, color: Colors.white, size: 46),
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            const Text(
+              'Aura Tube',
+              style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: Colors.black),
+            ),
+            const SizedBox(height: 18),
+            const SizedBox(
+              width: 24,
+              height: 24,
+              child: CircularProgressIndicator(color: kBrandBlue, strokeWidth: 2.6),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class MainShell extends StatefulWidget {
-  const MainShell({super.key});
+  final Map<String, dynamic>? initialUser;
+  const MainShell({super.key, this.initialUser});
 
   @override
   State<MainShell> createState() => _MainShellState();
@@ -131,6 +253,21 @@ class MainShell extends StatefulWidget {
 class _MainShellState extends State<MainShell> {
   int navIndex = 0;
   Map<String, dynamic>? currentUser;
+
+  @override
+  void initState() {
+    super.initState();
+    currentUser = widget.initialUser;
+  }
+
+  Future<void> _setUser(Map<String, dynamic>? u) async {
+    if (u == null) {
+      await SessionStore.clearAll();
+    } else {
+      await SessionStore.saveUser(u);
+    }
+    if (mounted) setState(() => currentUser = u);
+  }
 
   void _openUploadSheet() {
     showModalBottomSheet(
@@ -145,15 +282,9 @@ class _MainShellState extends State<MainShell> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text(
-                'Upload to Aura Tube',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-              ),
+              const Text('Upload to Aura Tube', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
               const SizedBox(height: 4),
-              const Text(
-                'Choose what type of video you want to upload',
-                style: TextStyle(fontSize: 12.5, color: kMutedText),
-              ),
+              const Text('Choose what type of video you want to upload', style: TextStyle(fontSize: 12.5, color: kMutedText)),
               const SizedBox(height: 14),
               Row(
                 children: [
@@ -168,12 +299,7 @@ class _MainShellState extends State<MainShell> {
                         Navigator.pop(context);
                         Navigator.push(
                           context,
-                          MaterialPageRoute(
-                            builder: (_) => const EndpointScreen(
-                              title: 'Upload Short',
-                              path: '/upload_short.php',
-                            ),
-                          ),
+                          MaterialPageRoute(builder: (_) => const EndpointScreen(title: 'Upload Short', path: '/upload_short.php')),
                         );
                       },
                       child: const Column(
@@ -197,12 +323,7 @@ class _MainShellState extends State<MainShell> {
                         Navigator.pop(context);
                         Navigator.push(
                           context,
-                          MaterialPageRoute(
-                            builder: (_) => const EndpointScreen(
-                              title: 'Upload Long Video',
-                              path: '/upload_video.php',
-                            ),
-                          ),
+                          MaterialPageRoute(builder: (_) => const EndpointScreen(title: 'Upload Long Video', path: '/upload_video.php')),
                         );
                       },
                       child: const Column(
@@ -246,19 +367,14 @@ class _MainShellState extends State<MainShell> {
       const SizedBox.shrink(),
       ProfileTab(
         user: currentUser,
-        onAuthChanged: (u) {
-          if (u == null) ApiClient.clearSession();
-          setState(() => currentUser = u);
-        },
+        onAuthChanged: _setUser,
       ),
     ];
 
     return Scaffold(
       body: pages[navIndex == 2 ? 0 : navIndex],
       bottomNavigationBar: Container(
-        decoration: const BoxDecoration(
-          border: Border(top: BorderSide(color: kBorderGray)),
-        ),
+        decoration: const BoxDecoration(border: Border(top: BorderSide(color: kBorderGray))),
         child: NavigationBar(
           height: 64,
           backgroundColor: Colors.white,
@@ -273,25 +389,10 @@ class _MainShellState extends State<MainShell> {
             setState(() => navIndex = i);
           },
           destinations: const [
-            NavigationDestination(
-              icon: Icon(Icons.home_outlined, size: 22),
-              selectedIcon: Icon(Icons.home, size: 22, color: kBrandBlue),
-              label: 'Home',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.movie_outlined, size: 22),
-              selectedIcon: Icon(Icons.movie, size: 22, color: kBrandBlue),
-              label: 'Reels',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.add_box_outlined, size: 22),
-              label: 'Upload',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.person_outline, size: 22),
-              selectedIcon: Icon(Icons.person, size: 22, color: kBrandBlue),
-              label: 'Profile',
-            ),
+            NavigationDestination(icon: Icon(Icons.home_outlined, size: 22), selectedIcon: Icon(Icons.home, size: 22, color: kBrandBlue), label: 'Home'),
+            NavigationDestination(icon: Icon(Icons.movie_outlined, size: 22), selectedIcon: Icon(Icons.movie, size: 22, color: kBrandBlue), label: 'Reels'),
+            NavigationDestination(icon: Icon(Icons.add_box_outlined, size: 22), label: 'Upload'),
+            NavigationDestination(icon: Icon(Icons.person_outline, size: 22), selectedIcon: Icon(Icons.person, size: 22, color: kBrandBlue), label: 'Profile'),
           ],
         ),
       ),
@@ -303,25 +404,14 @@ class HomeFeedTab extends StatefulWidget {
   final Map<String, dynamic>? currentUser;
   final VoidCallback onOpenProfileTab;
 
-  const HomeFeedTab({
-    super.key,
-    required this.currentUser,
-    required this.onOpenProfileTab,
-  });
+  const HomeFeedTab({super.key, required this.currentUser, required this.onOpenProfileTab});
 
   @override
   State<HomeFeedTab> createState() => _HomeFeedTabState();
 }
 
 class _HomeFeedTabState extends State<HomeFeedTab> {
-  final cats = [
-    'All',
-    'Entertainment',
-    'Education',
-    'Natok / Movie',
-    'Gaming',
-    'Personal Bloge',
-  ];
+  final cats = ['All', 'Entertainment', 'Education', 'Natok / Movie', 'Gaming', 'Personal Bloge'];
   String cat = 'All';
   bool loading = true;
   String? errorMsg;
@@ -368,28 +458,17 @@ class _HomeFeedTabState extends State<HomeFeedTab> {
             Container(
               width: 28,
               height: 28,
-              decoration: BoxDecoration(
-                color: kBrandBlue,
-                borderRadius: BorderRadius.circular(8),
-              ),
+              decoration: BoxDecoration(color: kBrandBlue, borderRadius: BorderRadius.circular(8)),
               child: const Icon(Icons.play_arrow, color: Colors.white, size: 17),
             ),
             const SizedBox(width: 8),
-            const Text(
-              'Aura Tube',
-              style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: Colors.black),
-            ),
+            const Text('Aura Tube', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: Colors.black)),
           ],
         ),
         actions: [
           IconButton(
             icon: const Icon(Icons.search, color: Colors.black),
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => SearchScreen(currentUser: widget.currentUser),
-              ),
-            ),
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => SearchScreen(currentUser: widget.currentUser))),
           ),
           Padding(
             padding: const EdgeInsets.only(right: 10),
@@ -431,11 +510,7 @@ class _HomeFeedTabState extends State<HomeFeedTab> {
                     borderRadius: BorderRadius.circular(999),
                     side: BorderSide(color: active ? kBrandBlue : kBorderGray),
                   ),
-                  labelStyle: TextStyle(
-                    fontSize: 12.5,
-                    color: active ? Colors.white : Colors.black,
-                    fontWeight: FontWeight.w700,
-                  ),
+                  labelStyle: TextStyle(fontSize: 12.5, color: active ? Colors.white : Colors.black, fontWeight: FontWeight.w700),
                   onSelected: (_) {
                     cat = c;
                     fetchFeed();
@@ -456,11 +531,7 @@ class _HomeFeedTabState extends State<HomeFeedTab> {
                             children: [
                               Text(errorMsg!),
                               const SizedBox(height: 12),
-                              FilledButton(
-                                style: FilledButton.styleFrom(backgroundColor: kBrandBlue),
-                                onPressed: fetchFeed,
-                                child: const Text('Retry'),
-                              ),
+                              FilledButton(style: FilledButton.styleFrom(backgroundColor: kBrandBlue), onPressed: fetchFeed, child: const Text('Retry')),
                             ],
                           )
                         : ListView.builder(
@@ -489,11 +560,7 @@ class _HomeFeedTabState extends State<HomeFeedTab> {
                                       onTap: () => Navigator.push(
                                         context,
                                         MaterialPageRoute(
-                                          builder: (_) => WatchScreen(
-                                            videoId: vid,
-                                            fallbackVideoUrl: videoUrl,
-                                            currentUser: widget.currentUser,
-                                          ),
+                                          builder: (_) => WatchScreen(videoId: vid, fallbackVideoUrl: videoUrl, currentUser: widget.currentUser),
                                         ),
                                       ),
                                       child: ClipRRect(
@@ -502,11 +569,7 @@ class _HomeFeedTabState extends State<HomeFeedTab> {
                                           aspectRatio: 16 / 9,
                                           child: thumb.isEmpty
                                               ? Container(color: Colors.black12)
-                                              : Image.network(
-                                                  thumb,
-                                                  fit: BoxFit.cover,
-                                                  errorBuilder: (_, __, ___) => Container(color: Colors.black),
-                                                ),
+                                              : Image.network(thumb, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(color: Colors.black)),
                                         ),
                                       ),
                                     ),
@@ -530,27 +593,16 @@ class _HomeFeedTabState extends State<HomeFeedTab> {
                                                       ),
                                                     )
                                                 : null,
-                                            child: CircleAvatar(
-                                              radius: 18,
-                                              backgroundImage: NetworkImage(
-                                                avatar.isNotEmpty ? avatar : kDefaultAvatar,
-                                              ),
-                                            ),
+                                            child: CircleAvatar(radius: 18, backgroundImage: NetworkImage(avatar.isNotEmpty ? avatar : kDefaultAvatar)),
                                           ),
                                           const SizedBox(width: 10),
                                           Expanded(
                                             child: Column(
                                               crossAxisAlignment: CrossAxisAlignment.start,
                                               children: [
-                                                Text(
-                                                  '${v['title'] ?? ''}',
-                                                  style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800),
-                                                ),
+                                                Text('${v['title'] ?? ''}', style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800)),
                                                 const SizedBox(height: 2),
-                                                Text(
-                                                  '${v['creator_name'] ?? username} • ${v['views'] ?? 0} views',
-                                                  style: const TextStyle(fontSize: 12, color: kMutedText),
-                                                ),
+                                                Text('${v['creator_name'] ?? username} • ${v['views'] ?? 0} views', style: const TextStyle(fontSize: 12, color: kMutedText)),
                                               ],
                                             ),
                                           ),
@@ -572,7 +624,6 @@ class _HomeFeedTabState extends State<HomeFeedTab> {
 
 class ShortsTab extends StatefulWidget {
   final Map<String, dynamic>? currentUser;
-
   const ShortsTab({super.key, required this.currentUser});
 
   @override
@@ -669,10 +720,7 @@ class _ShortsTabState extends State<ShortsTab> {
           color: active ? kBrandBlue : Colors.white.withOpacity(0.16),
           borderRadius: BorderRadius.circular(999),
         ),
-        child: Text(
-          label,
-          style: const TextStyle(color: Colors.white, fontSize: 13.5, fontWeight: FontWeight.w700),
-        ),
+        child: Text(label, style: const TextStyle(color: Colors.white, fontSize: 13.5, fontWeight: FontWeight.w700)),
       ),
     );
   }
@@ -731,9 +779,7 @@ class _ShortVideoItemState extends State<ShortVideoItem> {
       'target_id': '${widget.creatorId}',
       'action': following ? 'unfollow' : 'follow',
     });
-    if (res.statusCode == 200 && mounted) {
-      setState(() => following = !following);
-    }
+    if (res.statusCode == 200 && mounted) setState(() => following = !following);
   }
 
   @override
@@ -753,12 +799,7 @@ class _ShortVideoItemState extends State<ShortVideoItem> {
           if (ready)
             GestureDetector(
               onTap: () => setState(() => ctrl!.value.isPlaying ? ctrl!.pause() : ctrl!.play()),
-              child: Center(
-                child: AspectRatio(
-                  aspectRatio: ctrl!.value.aspectRatio,
-                  child: VideoPlayer(ctrl!),
-                ),
-              ),
+              child: Center(child: AspectRatio(aspectRatio: ctrl!.value.aspectRatio, child: VideoPlayer(ctrl!))),
             )
           else
             const Center(child: CircularProgressIndicator(color: Colors.white)),
@@ -767,20 +808,28 @@ class _ShortVideoItemState extends State<ShortVideoItem> {
             bottom: 92,
             child: Column(
               children: [
-                _actionCircle(
-                  liked ? Icons.favorite : Icons.favorite_border,
-                  '$likes',
-                  () => setState(() {
-                    liked = !liked;
-                    likes += liked ? 1 : -1;
-                  }),
-                ),
+                _actionCircle(liked ? Icons.favorite : Icons.favorite_border, '$likes', () => setState(() {
+                  liked = !liked;
+                  likes += liked ? 1 : -1;
+                })),
                 const SizedBox(height: 14),
-                _actionCircle(Icons.chat_bubble_outline, '2', () {}),
+                _actionCircle(Icons.chat_bubble_outline, 'Comment', () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => WatchScreen(videoId: widget.videoId, fallbackVideoUrl: widget.videoUrl, currentUser: widget.currentUser)),
+                  );
+                }),
                 const SizedBox(height: 14),
-                _actionCircle(Icons.share_outlined, 'Share', () {}),
-                const SizedBox(height: 14),
-                _actionCircle(Icons.more_horiz, 'More', () {}),
+                _actionCircle(Icons.share_outlined, 'Share', () {
+                  showDialog(
+                    context: context,
+                    builder: (_) => AlertDialog(
+                      title: const Text('Share Short'),
+                      content: SelectableText('$kBaseUrl/watch.php?id=${widget.videoId}'),
+                      actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close'))],
+                    ),
+                  );
+                }),
               ],
             ),
           ),
@@ -812,10 +861,7 @@ class _ShortVideoItemState extends State<ShortVideoItem> {
                         children: [
                           CircleAvatar(radius: 19, backgroundImage: NetworkImage(widget.avatarUrl)),
                           const SizedBox(width: 8),
-                          Text(
-                            '@${widget.username}',
-                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
-                          ),
+                          Text('@${widget.username}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
                         ],
                       ),
                     ),
@@ -832,10 +878,7 @@ class _ShortVideoItemState extends State<ShortVideoItem> {
                   ],
                 ),
                 const SizedBox(height: 8),
-                Text(
-                  widget.title,
-                  style: const TextStyle(color: Colors.white, fontSize: 14.5, fontWeight: FontWeight.w700),
-                ),
+                Text(widget.title, style: const TextStyle(color: Colors.white, fontSize: 14.5, fontWeight: FontWeight.w700)),
               ],
             ),
           ),
@@ -852,10 +895,7 @@ class _ShortVideoItemState extends State<ShortVideoItem> {
           Container(
             width: 44,
             height: 44,
-            decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.16),
-              shape: BoxShape.circle,
-            ),
+            decoration: BoxDecoration(color: Colors.white.withOpacity(0.16), shape: BoxShape.circle),
             child: Icon(icon, color: Colors.white, size: 22),
           ),
           const SizedBox(height: 3),
@@ -868,7 +908,7 @@ class _ShortVideoItemState extends State<ShortVideoItem> {
 
 class ProfileTab extends StatefulWidget {
   final Map<String, dynamic>? user;
-  final void Function(Map<String, dynamic>?) onAuthChanged;
+  final Future<void> Function(Map<String, dynamic>?) onAuthChanged;
 
   const ProfileTab({super.key, this.user, required this.onAuthChanged});
 
@@ -946,12 +986,15 @@ class _ProfileTabState extends State<ProfileTab> with SingleTickerProviderStateM
             'full_name': nameCtrl.text.trim().isEmpty ? 'Aura User' : nameCtrl.text.trim(),
             'username': userCtrl.text.trim().isEmpty ? emailCtrl.text.trim() : userCtrl.text.trim(),
             'email': emailCtrl.text.trim(),
+            'account_type': isRegister ? accountType : 'Creator',
           };
         } else {
           errorMsg = 'Invalid credentials';
         }
       }
-      if (userMap != null) widget.onAuthChanged(userMap);
+      if (userMap != null) {
+        await widget.onAuthChanged(userMap);
+      }
     } catch (e) {
       errorMsg = '$e';
     } finally {
@@ -966,18 +1009,9 @@ class _ProfileTabState extends State<ProfileTab> with SingleTickerProviderStateM
       filled: true,
       fillColor: Colors.white,
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: kBorderGray),
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: kBorderGray),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: kBrandBlue, width: 1.5),
-      ),
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: kBorderGray)),
+      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: kBorderGray)),
+      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: kBrandBlue, width: 1.5)),
     );
   }
 
@@ -990,10 +1024,7 @@ class _ProfileTabState extends State<ProfileTab> with SingleTickerProviderStateM
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Padding(
-              padding: EdgeInsets.all(14),
-              child: Text('Aura Tube Options', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-            ),
+            const Padding(padding: EdgeInsets.all(14), child: Text('Aura Tube Options', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16))),
             ListTile(
               leading: const Icon(Icons.video_call_outlined),
               title: const Text('Upload Long Video'),
@@ -1021,9 +1052,9 @@ class _ProfileTabState extends State<ProfileTab> with SingleTickerProviderStateM
             ListTile(
               leading: const Icon(Icons.logout, color: Colors.red),
               title: const Text('Logout', style: TextStyle(color: Colors.red)),
-              onTap: () {
+              onTap: () async {
                 Navigator.pop(context);
-                widget.onAuthChanged(null);
+                await widget.onAuthChanged(null);
               },
             ),
           ],
@@ -1055,18 +1086,11 @@ class _ProfileTabState extends State<ProfileTab> with SingleTickerProviderStateM
                 Container(
                   height: 132,
                   decoration: const BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [Color(0xFF0A1F63), kBrandBlue],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
+                    gradient: LinearGradient(colors: [Color(0xFF0A1F63), kBrandBlue], begin: Alignment.topLeft, end: Alignment.bottomRight),
                   ),
                   alignment: Alignment.topRight,
                   child: SafeArea(
-                    child: IconButton(
-                      icon: const Icon(Icons.more_vert, color: Colors.white),
-                      onPressed: _openOptionsSheet,
-                    ),
+                    child: IconButton(icon: const Icon(Icons.more_vert, color: Colors.white), onPressed: _openOptionsSheet),
                   ),
                 ),
                 Positioned(
@@ -1079,9 +1103,7 @@ class _ProfileTabState extends State<ProfileTab> with SingleTickerProviderStateM
                       radius: 35,
                       backgroundColor: kBrandBlue,
                       child: Text(
-                        '${(u['full_name'] ?? 'A')}'.isNotEmpty
-                            ? '${u['full_name']}'.substring(0, 1).toUpperCase()
-                            : 'A',
+                        '${(u['full_name'] ?? 'A')}'.isNotEmpty ? '${u['full_name']}'.substring(0, 1).toUpperCase() : 'A',
                         style: const TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.w800),
                       ),
                     ),
@@ -1122,12 +1144,7 @@ class _ProfileTabState extends State<ProfileTab> with SingleTickerProviderStateM
                 ],
               ),
             ),
-            TabBar(
-              controller: _profileTabCtrl,
-              labelColor: Colors.black,
-              indicatorColor: kBrandBlue,
-              tabs: const [Tab(text: 'Videos'), Tab(text: 'Shorts')],
-            ),
+            TabBar(controller: _profileTabCtrl, labelColor: Colors.black, indicatorColor: kBrandBlue, tabs: const [Tab(text: 'Videos'), Tab(text: 'Shorts')]),
             const SizedBox(height: 60),
             const Center(child: Text('No videos yet.', style: TextStyle(color: kMutedText))),
           ],
@@ -1141,11 +1158,7 @@ class _ProfileTabState extends State<ProfileTab> with SingleTickerProviderStateM
           padding: const EdgeInsets.all(18),
           child: Container(
             padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: kBorderGray),
-            ),
+            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18), border: Border.all(color: kBorderGray)),
             child: Form(
               key: _formKey,
               child: Column(
@@ -1198,31 +1211,14 @@ class _ProfileTabState extends State<ProfileTab> with SingleTickerProviderStateM
                   ),
                   const SizedBox(height: 16),
                   if (isRegister) ...[
-                    TextFormField(
-                      controller: nameCtrl,
-                      decoration: _dec('Full Name'),
-                      validator: (v) => (v == null || v.trim().isEmpty) ? 'Required' : null,
-                    ),
+                    TextFormField(controller: nameCtrl, decoration: _dec('Full Name'), validator: (v) => (v == null || v.trim().isEmpty) ? 'Required' : null),
                     const SizedBox(height: 12),
-                    TextFormField(
-                      controller: userCtrl,
-                      decoration: _dec('Username', hint: 'e.g. maoun_bd'),
-                      validator: (v) => (v == null || v.trim().length < 3) ? 'Min 3 chars' : null,
-                    ),
+                    TextFormField(controller: userCtrl, decoration: _dec('Username', hint: 'e.g. maoun_bd'), validator: (v) => (v == null || v.trim().length < 3) ? 'Min 3 chars' : null),
                     const SizedBox(height: 12),
                   ],
-                  TextFormField(
-                    controller: emailCtrl,
-                    decoration: _dec(isRegister ? 'Email' : 'Email or Username'),
-                    validator: (v) => (v == null || v.trim().isEmpty) ? 'Required' : null,
-                  ),
+                  TextFormField(controller: emailCtrl, decoration: _dec(isRegister ? 'Email' : 'Email or Username'), validator: (v) => (v == null || v.trim().isEmpty) ? 'Required' : null),
                   const SizedBox(height: 12),
-                  TextFormField(
-                    controller: passCtrl,
-                    obscureText: true,
-                    decoration: _dec('Password', hint: isRegister ? 'min 6' : null),
-                    validator: (v) => (v == null || v.length < 6) ? 'Min 6 chars' : null,
-                  ),
+                  TextFormField(controller: passCtrl, obscureText: true, decoration: _dec('Password', hint: isRegister ? 'min 6' : null), validator: (v) => (v == null || v.length < 6) ? 'Min 6 chars' : null),
                   if (isRegister) ...[
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
@@ -1253,15 +1249,9 @@ class _ProfileTabState extends State<ProfileTab> with SingleTickerProviderStateM
                     width: double.infinity,
                     height: 46,
                     child: FilledButton(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: kBrandBlue,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                      ),
+                      style: FilledButton.styleFrom(backgroundColor: kBrandBlue, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
                       onPressed: busy ? null : submitAuth,
-                      child: Text(
-                        busy ? 'Please wait...' : (isRegister ? 'Register' : 'Login'),
-                        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
-                      ),
+                      child: Text(busy ? 'Please wait...' : (isRegister ? 'Register' : 'Login'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
                     ),
                   ),
                 ],
@@ -1347,7 +1337,6 @@ class _ChannelProfileScreenState extends State<ChannelProfileScreen> {
 
 class SearchScreen extends StatefulWidget {
   final Map<String, dynamic>? currentUser;
-
   const SearchScreen({super.key, required this.currentUser});
 
   @override
@@ -1399,12 +1388,26 @@ class _SearchScreenState extends State<SearchScreen> {
             final map = c as Map;
             final uid = int.tryParse('${map['id']}') ?? 0;
             return ListTile(
-              leading: CircleAvatar(backgroundColor: kBrandBlue, child: Text('${map['full_name'] ?? 'M'}'.substring(0, 1).toUpperCase(), style: const TextStyle(color: Colors.white))),
+              leading: CircleAvatar(
+                backgroundColor: kBrandBlue,
+                child: Text('${map['full_name'] ?? 'M'}'.substring(0, 1).toUpperCase(), style: const TextStyle(color: Colors.white)),
+              ),
               title: Text('${map['full_name'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.w700)),
               subtitle: Text('@${map['username'] ?? ''} • ID #$uid'),
               trailing: OutlinedButton(
                 style: OutlinedButton.styleFrom(side: const BorderSide(color: kBorderGray)),
-                onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ChannelProfileScreen(userId: uid, initialName: '${map['full_name'] ?? ''}', initialUsername: '${map['username'] ?? ''}', initialAvatar: '${map['avatar_url'] ?? ''}', currentUser: widget.currentUser))),
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => ChannelProfileScreen(
+                      userId: uid,
+                      initialName: '${map['full_name'] ?? ''}',
+                      initialUsername: '${map['username'] ?? ''}',
+                      initialAvatar: '${map['avatar_url'] ?? ''}',
+                      currentUser: widget.currentUser,
+                    ),
+                  ),
+                ),
                 child: const Text('Channel', style: TextStyle(color: Colors.black)),
               ),
             );
@@ -1415,7 +1418,12 @@ class _SearchScreenState extends State<SearchScreen> {
             return ListTile(
               title: Text('${map['title'] ?? ''}'),
               subtitle: Text('${map['views'] ?? 0} views'),
-              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => WatchScreen(videoId: int.tryParse('${map['id']}') ?? 0, fallbackVideoUrl: _resolveUrl('${map['video_url'] ?? ''}'), currentUser: widget.currentUser))),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => WatchScreen(videoId: int.tryParse('${map['id']}') ?? 0, fallbackVideoUrl: _resolveUrl('${map['video_url'] ?? ''}'), currentUser: widget.currentUser),
+                ),
+              ),
             );
           }),
         ],
@@ -1438,11 +1446,18 @@ class WatchScreen extends StatefulWidget {
 class _WatchScreenState extends State<WatchScreen> {
   Map<String, dynamic>? data;
   VideoPlayerController? ctrl;
+  final commentCtrl = TextEditingController();
+
   Timer? adTimer;
   int adLeft = 10;
   bool showAd = true;
   bool muted = false;
-  bool commentsOpen = false;
+  bool commentsOpen = true;
+  bool liked = false;
+  bool saved = false;
+  int likesCount = 0;
+  bool actionBusy = false;
+  List> commentsList = [];
 
   @override
   void initState() {
@@ -1466,7 +1481,14 @@ class _WatchScreenState extends State<WatchScreen> {
         final map = _safeJsonMap(res);
         final video = map['video'] as Map?;
         final url = _resolveUrl('${video?['video_url'] ?? widget.fallbackVideoUrl}');
-        setState(() => data = map);
+        final rawComments = (map['comments'] as List?) ?? [];
+        setState(() {
+          data = map;
+          likesCount = int.tryParse('${map['likes'] ?? video?['likes'] ?? 0}') ?? 0;
+          liked = map['liked'] == true || '${map['liked']}' == '1';
+          saved = map['saved'] == true || '${map['saved']}' == '1';
+          commentsList = rawComments.map((e) => e is Map ? Map<String, dynamic>.from(e) : <String, dynamic>{}).toList();
+        });
         if (url.isNotEmpty && ctrl == null) {
           ctrl = VideoPlayerController.networkUrl(Uri.parse(url))
             ..initialize().then((_) {
@@ -1480,18 +1502,61 @@ class _WatchScreenState extends State<WatchScreen> {
     } catch (_) {}
   }
 
+  Future<void> _sendAction(String action) async {
+    if (actionBusy) return;
+    setState(() => actionBusy = true);
+    try {
+      final res = await ApiClient.postForm('/api/actions.php', {'action': action, 'video_id': '${widget.videoId}'});
+      if (res.statusCode == 200 && mounted) {
+        final j = _safeJsonMap(res);
+        setState(() {
+          if (action == 'like') {
+            liked = j['liked'] == true ? true : !liked;
+            likesCount = int.tryParse('${j['likes'] ?? (liked ? likesCount + 1 : likesCount - 1)}') ?? likesCount;
+          } else if (action == 'save') {
+            saved = j['saved'] == true ? true : !saved;
+          }
+        });
+      }
+    } finally {
+      if (mounted) setState(() => actionBusy = false);
+    }
+  }
+
+  Future<void> _postComment() async {
+    final text = commentCtrl.text.trim();
+    if (text.isEmpty || actionBusy) return;
+    setState(() => actionBusy = true);
+    try {
+      final res = await ApiClient.postForm('/api/actions.php', {
+        'action': 'comment',
+        'video_id': '${widget.videoId}',
+        'comment_text': text,
+      });
+      if (res.statusCode == 200 && mounted) {
+        commentCtrl.clear();
+        setState(() {
+          commentsList.insert(0, {'comment_text': text, 'username': '${widget.currentUser?['username'] ?? 'you'}'});
+        });
+      }
+    } finally {
+      if (mounted) setState(() => actionBusy = false);
+    }
+  }
+
   @override
   void dispose() {
     adTimer?.cancel();
     ctrl?.dispose();
+    commentCtrl.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final video = data?['video'] as Map?;
-    final comments = (data?['comments'] as List?) ?? [];
     final ready = ctrl?.value.isInitialized == true;
+    final watchUrl = '$kBaseUrl/watch.php?id=${widget.videoId}';
 
     return Scaffold(
       appBar: AppBar(
@@ -1549,7 +1614,7 @@ class _WatchScreenState extends State<WatchScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             child: Row(
               children: [
-                const Text('Mini', style: TextStyle(color: Colors.white70, fontSize: 12)),
+                InkWell(onTap: () => Navigator.pop(context), child: const Text('Mini', style: TextStyle(color: Colors.white70, fontSize: 12))),
                 const SizedBox(width: 10),
                 InkWell(
                   onTap: () {
@@ -1560,73 +1625,99 @@ class _WatchScreenState extends State<WatchScreen> {
                   child: Text(muted ? 'Unmute' : 'Mute', style: const TextStyle(color: Colors.white, fontSize: 12)),
                 ),
                 const Spacer(),
-                const Text('Large', style: TextStyle(color: Colors.white70, fontSize: 12)),
+                InkWell(onTap: () => setState(() => showAd = false), child: const Text('Large', style: TextStyle(color: Colors.white70, fontSize: 12))),
               ],
             ),
           ),
-          if (video != null)
-            Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('${video['title'] ?? ''}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-                  const SizedBox(height: 10),
-                  Row(
+          Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('${video?['title'] ?? 'Video #${widget.videoId}'}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                const SizedBox(height: 12),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
                     children: [
-                      CircleAvatar(radius: 18, backgroundColor: kBrandBlue, child: Text('${video['username'] ?? 'M'}'.substring(0, 1).toUpperCase(), style: const TextStyle(color: Colors.white))),
+                      _chipBtn(liked ? 'Liked ($likesCount)' : 'Like ($likesCount)', active: liked, onTap: () => _sendAction('like')),
                       const SizedBox(width: 8),
-                      Text('@${video['username'] ?? 'creator'}', style: const TextStyle(fontWeight: FontWeight.w800)),
+                      _chipBtn(saved ? 'Saved' : 'Save', active: saved, onTap: () => _sendAction('save')),
+                      const SizedBox(width: 8),
+                      _chipBtn(
+                        'Share',
+                        onTap: () => showDialog(
+                          context: context,
+                          builder: (_) => AlertDialog(
+                            title: const Text('Share Video'),
+                            content: SelectableText(watchUrl),
+                            actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close'))],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      _chipBtn(
+                        'Download',
+                        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => EndpointScreen(title: 'Download', path: '/download.php?id=${widget.videoId}'))),
+                      ),
                     ],
                   ),
-                  const SizedBox(height: 12),
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: commentCtrl,
+                        decoration: InputDecoration(
+                          hintText: 'Add a comment...',
+                          isDense: true,
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    FilledButton(style: FilledButton.styleFrom(backgroundColor: kBrandBlue), onPressed: actionBusy ? null : _postComment, child: const Text('Post')),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                InkWell(
+                  onTap: () => setState(() => commentsOpen = !commentsOpen),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    decoration: BoxDecoration(borderRadius: BorderRadius.circular(10), border: Border.all(color: kBorderGray)),
                     child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        _chipBtn('Like'),
-                        const SizedBox(width: 8),
-                        _chipBtn('Save'),
-                        const SizedBox(width: 8),
-                        _chipBtn('Share'),
-                        const SizedBox(width: 8),
-                        _chipBtn('Download'),
+                        Text('Comments ${commentsList.length}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                        Icon(commentsOpen ? Icons.expand_less : Icons.expand_more),
                       ],
                     ),
                   ),
-                  const SizedBox(height: 12),
-                  InkWell(
-                    onTap: () => setState(() => commentsOpen = !commentsOpen),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                      decoration: BoxDecoration(borderRadius: BorderRadius.circular(10), border: Border.all(color: kBorderGray)),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text('Comments ${comments.length}', style: const TextStyle(fontWeight: FontWeight.w700)),
-                          Icon(commentsOpen ? Icons.expand_less : Icons.expand_more),
-                        ],
-                      ),
-                    ),
-                  ),
-                  if (commentsOpen)
-                    ...comments.map((c) {
-                      final m = c as Map;
-                      return ListTile(dense: true, title: Text('${m['comment_text'] ?? ''}'), subtitle: Text('@${m['username'] ?? 'user'}'));
-                    }),
-                ],
-              ),
+                ),
+                if (commentsOpen)
+                  ...commentsList.map((m) => ListTile(dense: true, contentPadding: EdgeInsets.zero, title: Text('${m['comment_text'] ?? m['body'] ?? ''}'), subtitle: Text('@${m['username'] ?? 'user'}'))),
+              ],
             ),
+          ),
         ],
       ),
     );
   }
 
-  Widget _chipBtn(String label) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-      decoration: BoxDecoration(color: const Color(0xFFF3F4F6), borderRadius: BorderRadius.circular(999)),
-      child: Text(label, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+  Widget _chipBtn(String label, {bool active = false, required VoidCallback onTap}) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(999),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        decoration: BoxDecoration(
+          color: active ? kBrandBlue.withOpacity(0.12) : const Color(0xFFF3F4F6),
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: active ? kBrandBlue : Colors.transparent),
+        ),
+        child: Text(label, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: active ? kBrandBlue : Colors.black)),
+      ),
     );
   }
 }
@@ -1659,36 +1750,51 @@ class SettingsScreen extends StatelessWidget {
   }
 }
 
-class EndpointScreen extends StatelessWidget {
+class EndpointScreen extends StatefulWidget {
   final String title;
   final String path;
-
   const EndpointScreen({super.key, required this.title, required this.path});
 
   @override
+  State<EndpointScreen> createState() => _EndpointScreenState();
+}
+
+class _EndpointScreenState extends State<EndpointScreen> {
+  late final WebViewController _controller;
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    final url = _resolveUrl(widget.path);
+    final headers = <String, String>{};
+    if (SessionStore.cookieHeader.isNotEmpty) {
+      headers['Cookie'] = SessionStore.cookieHeader;
+    }
+    _controller = WebViewController()
+      ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..setBackgroundColor(Colors.white)
+      ..setNavigationDelegate(
+        NavigationDelegate(onPageFinished: (_) {
+          if (mounted) setState(() => _loading = false);
+        }),
+      )
+      ..loadRequest(Uri.parse(url), headers: headers);
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final url = _resolveUrl(path);
     return Scaffold(
-      appBar: AppBar(backgroundColor: Colors.white, title: Text(title)),
-      body: FutureBuilder<http.Response>(
-        future: ApiClient.get(path),
-        builder: (context, snap) {
-          if (snap.connectionState != ConnectionState.done) {
-            return const Center(child: CircularProgressIndicator(color: kBrandBlue));
-          }
-          if (snap.hasError) {
-            return Padding(padding: const EdgeInsets.all(16), child: Text('Error: ${snap.error}\n$url'));
-          }
-          final body = snap.data?.body ?? '';
-          return ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              Text(url, style: const TextStyle(fontWeight: FontWeight.w700, color: kMutedText)),
-              const SizedBox(height: 10),
-              SelectableText(body.length > 4000 ? body.substring(0, 4000) : body),
-            ],
-          );
-        },
+      appBar: AppBar(
+        backgroundColor: Colors.white,
+        title: Text(widget.title),
+        actions: [IconButton(icon: const Icon(Icons.refresh), onPressed: () => _controller.reload())],
+      ),
+      body: Stack(
+        children: [
+          WebViewWidget(controller: _controller),
+          if (_loading) const Center(child: CircularProgressIndicator(color: kBrandBlue)),
+        ],
       ),
     );
   }
