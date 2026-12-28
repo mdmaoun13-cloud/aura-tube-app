@@ -33,14 +33,14 @@ class AuraTubeApp extends StatelessWidget {
 }
 
 class SessionStore {
-  static const _userKey = 'aura_user_json';
-  static const _cookieKey = 'aura_cookie_str';
-  static Map<String, String> _cookies = {};
+  static const String _userKey = 'aura_user_json';
+  static const String _cookieKey = 'aura_cookie_str';
+  static Map<String, String> _cookies = <String, String>{};
 
   static Future<void> init() async {
     final prefs = await SharedPreferences.getInstance();
     final rawCookie = prefs.getString(_cookieKey) ?? '';
-    _cookies = {};
+    _cookies = <String, String>{};
     if (rawCookie.isNotEmpty) {
       for (final part in rawCookie.split(';')) {
         final idx = part.indexOf('=');
@@ -111,7 +111,9 @@ class ApiClient {
   }
 
   static Future<http.Response> get(String path) async {
-    final res = await http.get(Uri.parse(_resolveUrl(path)), headers: headers()).timeout(const Duration(seconds: 18));
+    final res = await http
+        .get(Uri.parse(_resolveUrl(path)), headers: headers())
+        .timeout(const Duration(seconds: 18));
     await SessionStore.saveCookiesFromResponse(res);
     return res;
   }
@@ -134,11 +136,16 @@ String _resolveUrl(String raw) {
 
 bool _isBotChallenge(String body) {
   final t = body.trimLeft().toLowerCase();
-  return t.startsWith('<!doctype html') || t.startsWith('<html') || t.contains('/aes.js') || t.contains('slowaes');
+  return t.startsWith('<!doctype html') ||
+      t.startsWith('<html') ||
+      t.contains('/aes.js') ||
+      t.contains('slowaes');
 }
 
 Map<String, dynamic> _safeJsonMap(http.Response res) {
-  if (_isBotChallenge(res.body)) throw const FormatException('Host security challenge returned HTML.');
+  if (_isBotChallenge(res.body)) {
+    throw const FormatException('Host security challenge returned HTML.');
+  }
   final decoded = jsonDecode(res.body);
   if (decoded is Map<String, dynamic>) return decoded;
   if (decoded is Map) return Map<String, dynamic>.from(decoded);
@@ -163,7 +170,10 @@ class _LoadingScreenState extends State<LoadingScreen> {
     final savedUser = await SessionStore.loadUser();
     await Future.delayed(const Duration(milliseconds: 900));
     if (!mounted) return;
-    Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => MainShell(initialUser: savedUser)));
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(builder: (_) => MainShell(initialUser: savedUser)),
+    );
   }
 
   @override
@@ -192,7 +202,11 @@ class _LoadingScreenState extends State<LoadingScreen> {
             const SizedBox(height: 14),
             const Text('Aura Tube', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
             const SizedBox(height: 18),
-            const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(color: kBrandBlue, strokeWidth: 2.6)),
+            const SizedBox(
+              width: 24,
+              height: 24,
+              child: CircularProgressIndicator(color: kBrandBlue, strokeWidth: 2.6),
+            ),
           ],
         ),
       ),
@@ -245,7 +259,12 @@ class _MainShellState extends State<MainShell> {
                     child: OutlinedButton(
                       onPressed: () {
                         Navigator.pop(context);
-                        Navigator.push(context, MaterialPageRoute(builder: (_) => const EndpointScreen(title: 'Upload Short', path: '/upload_short.php')));
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const EndpointScreen(title: 'Upload Short', path: '/upload_short.php'),
+                          ),
+                        );
                       },
                       child: const Text('Shorts'),
                     ),
@@ -255,7 +274,12 @@ class _MainShellState extends State<MainShell> {
                     child: OutlinedButton(
                       onPressed: () {
                         Navigator.pop(context);
-                        Navigator.push(context, MaterialPageRoute(builder: (_) => const EndpointScreen(title: 'Upload Long Video', path: '/upload_video.php')));
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const EndpointScreen(title: 'Upload Long Video', path: '/upload_video.php'),
+                          ),
+                        );
                       },
                       child: const Text('Long'),
                     ),
@@ -271,7 +295,7 @@ class _MainShellState extends State<MainShell> {
 
   @override
   Widget build(BuildContext context) {
-    final pages = [
+    final pages = <Widget>[
       HomeFeedTab(currentUser: currentUser, onOpenProfileTab: () => setState(() => navIndex = 3)),
       ShortsTab(currentUser: currentUser),
       const SizedBox.shrink(),
@@ -310,10 +334,17 @@ class HomeFeedTab extends StatefulWidget {
 }
 
 class _HomeFeedTabState extends State<HomeFeedTab> {
-  final cats = ['All', 'Entertainment', 'Education', 'Natok / Movie', 'Gaming', 'Personal Bloge'];
+  final List<String> cats = <String>[
+    'All',
+    'Entertainment',
+    'Education',
+    'Natok / Movie',
+    'Gaming',
+    'Personal Bloge',
+  ];
   String cat = 'All';
   bool loading = true;
-  List<dynamic> videos = [];
+  List<dynamic> videos = <dynamic>[];
 
   @override
   void initState() {
@@ -327,7 +358,7 @@ class _HomeFeedTabState extends State<HomeFeedTab> {
       final res = await ApiClient.get('/api/feed.php?cat=${Uri.encodeComponent(cat)}');
       if (res.statusCode == 200) {
         final j = _safeJsonMap(res);
-        videos = (j['videos'] as List?) ?? [];
+        videos = (j['videos'] as List?) ?? <dynamic>[];
       }
     } catch (_) {}
     if (mounted) setState(() => loading = false);
@@ -340,8 +371,17 @@ class _HomeFeedTabState extends State<HomeFeedTab> {
         backgroundColor: Colors.white,
         title: const Text('Aura Tube', style: TextStyle(fontWeight: FontWeight.w900)),
         actions: [
-          IconButton(icon: const Icon(Icons.search), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => SearchScreen(currentUser: widget.currentUser)))),
-          TextButton(onPressed: widget.onOpenProfileTab, child: Text(widget.currentUser == null ? 'Account' : 'Profile')),
+          IconButton(
+            icon: const Icon(Icons.search),
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => SearchScreen(currentUser: widget.currentUser)),
+            ),
+          ),
+          TextButton(
+            onPressed: widget.onOpenProfileTab,
+            child: Text(widget.currentUser == null ? 'Account' : 'Profile'),
+          ),
         ],
       ),
       body: Column(
@@ -386,12 +426,24 @@ class _HomeFeedTabState extends State<HomeFeedTab> {
                           child: ListTile(
                             leading: thumb.isEmpty
                                 ? const Icon(Icons.play_circle)
-                                : Image.network(thumb, width: 80, height: 50, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const Icon(Icons.play_circle)),
+                                : Image.network(
+                                    thumb,
+                                    width: 80,
+                                    height: 50,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, __, ___) => const Icon(Icons.play_circle),
+                                  ),
                             title: Text('${v['title'] ?? ''}'),
                             subtitle: Text('${v['views'] ?? 0} views'),
                             onTap: () => Navigator.push(
                               context,
-                              MaterialPageRoute(builder: (_) => WatchScreen(videoId: vid, fallbackVideoUrl: _resolveUrl('${v['video_url'] ?? ''}'), currentUser: widget.currentUser)),
+                              MaterialPageRoute(
+                                builder: (_) => WatchScreen(
+                                  videoId: vid,
+                                  fallbackVideoUrl: _resolveUrl('${v['video_url'] ?? ''}'),
+                                  currentUser: widget.currentUser,
+                                ),
+                              ),
                             ),
                           ),
                         );
@@ -413,7 +465,7 @@ class ShortsTab extends StatefulWidget {
 }
 
 class _ShortsTabState extends State<ShortsTab> {
-  List<dynamic> shorts = [];
+  List<dynamic> shorts = <dynamic>[];
   bool loading = true;
 
   @override
@@ -427,7 +479,7 @@ class _ShortsTabState extends State<ShortsTab> {
       final res = await ApiClient.get('/api/feed.php?cat=All');
       if (res.statusCode == 200) {
         final j = _safeJsonMap(res);
-        final list = (j['videos'] as List?) ?? [];
+        final list = (j['videos'] as List?) ?? <dynamic>[];
         shorts = list.where((v) => '${(v as Map)['is_short'] ?? '0'}' == '1').toList();
         if (shorts.isEmpty) shorts = list;
       }
@@ -444,13 +496,14 @@ class _ShortsTabState extends State<ShortsTab> {
       itemCount: shorts.length,
       itemBuilder: (_, i) {
         final v = shorts[i] as Map;
+        final avatar = _resolveUrl('${v['avatar_url'] ?? ''}');
         return ShortVideoItem(
           videoId: int.tryParse('${v['id']}') ?? 0,
           creatorId: int.tryParse('${v['user_id'] ?? v['creator_id'] ?? 0}') ?? 0,
           title: '${v['title'] ?? ''}',
           creator: '${v['creator_name'] ?? 'creator'}',
           username: '${v['username'] ?? 'creator'}',
-          avatarUrl: _resolveUrl('${v['avatar_url'] ?? ''}').isEmpty ? kDefaultAvatar : _resolveUrl('${v['avatar_url'] ?? ''}'),
+          avatarUrl: avatar.isEmpty ? kDefaultAvatar : avatar,
           videoUrl: _resolveUrl('${v['video_url'] ?? ''}'),
           currentUser: widget.currentUser,
         );
@@ -517,8 +570,16 @@ class _ShortVideoItemState extends State<ShortVideoItem> {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          if (ready) Center(child: AspectRatio(aspectRatio: ctrl!.value.aspectRatio, child: VideoPlayer(ctrl!))) else const Center(child: CircularProgressIndicator(color: Colors.white)),
-          Positioned(left: 16, right: 16, bottom: 24, child: Text(widget.title, style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700))),
+          if (ready)
+            Center(child: AspectRatio(aspectRatio: ctrl!.value.aspectRatio, child: VideoPlayer(ctrl!)))
+          else
+            const Center(child: CircularProgressIndicator(color: Colors.white)),
+          Positioned(
+            left: 16,
+            right: 16,
+            bottom: 24,
+            child: Text(widget.title, style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700)),
+          ),
         ],
       ),
     );
@@ -557,7 +618,7 @@ class _ProfileTabState extends State<ProfileTab> {
     });
     try {
       final body = isRegister
-          ? {
+          ? <String, String>{
               'mode': 'register',
               'action': 'register',
               'full_name': nameCtrl.text.trim(),
@@ -567,7 +628,7 @@ class _ProfileTabState extends State<ProfileTab> {
               'account_type': accountType,
               'privacy_accepted': '1',
             }
-          : {
+          : <String, String>{
               'mode': 'login',
               'action': 'login',
               'login': emailCtrl.text.trim(),
@@ -585,7 +646,7 @@ class _ProfileTabState extends State<ProfileTab> {
         }
       } catch (_) {
         if (res.statusCode == 200 && !res.body.toLowerCase().contains('invalid')) {
-          userMap = {
+          userMap = <String, dynamic>{
             'id': 7,
             'full_name': nameCtrl.text.trim().isEmpty ? 'Aura User' : nameCtrl.text.trim(),
             'username': userCtrl.text.trim().isEmpty ? emailCtrl.text.trim() : userCtrl.text.trim(),
@@ -616,9 +677,15 @@ class _ProfileTabState extends State<ProfileTab> {
             Text('${u['full_name'] ?? 'Creator'}', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
             Text('@${u['username'] ?? ''}', style: const TextStyle(color: kMutedText)),
             const SizedBox(height: 16),
-            OutlinedButton(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SettingsScreen())), child: const Text('Settings')),
+            OutlinedButton(
+              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SettingsScreen())),
+              child: const Text('Settings'),
+            ),
             const SizedBox(height: 10),
-            OutlinedButton(onPressed: () => widget.onAuthChanged(null), child: const Text('Logout')),
+            OutlinedButton(
+              onPressed: () => widget.onAuthChanged(null),
+              child: const Text('Logout'),
+            ),
           ],
         ),
       );
@@ -640,21 +707,56 @@ class _ProfileTabState extends State<ProfileTab> {
                   const SizedBox(height: 14),
                   Row(
                     children: [
-                      Expanded(child: FilledButton(style: FilledButton.styleFrom(backgroundColor: !isRegister ? kBrandBlue : Colors.grey.shade200, foregroundColor: !isRegister ? Colors.white : Colors.black), onPressed: () => setState(() => isRegister = false), child: const Text('Login'))),
+                      Expanded(
+                        child: FilledButton(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: !isRegister ? kBrandBlue : Colors.grey.shade200,
+                            foregroundColor: !isRegister ? Colors.white : Colors.black,
+                          ),
+                          onPressed: () => setState(() => isRegister = false),
+                          child: const Text('Login'),
+                        ),
+                      ),
                       const SizedBox(width: 10),
-                      Expanded(child: FilledButton(style: FilledButton.styleFrom(backgroundColor: isRegister ? kBrandBlue : Colors.grey.shade200, foregroundColor: isRegister ? Colors.white : Colors.black), onPressed: () => setState(() => isRegister = true), child: const Text('Register'))),
+                      Expanded(
+                        child: FilledButton(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: isRegister ? kBrandBlue : Colors.grey.shade200,
+                            foregroundColor: isRegister ? Colors.white : Colors.black,
+                          ),
+                          onPressed: () => setState(() => isRegister = true),
+                          child: const Text('Register'),
+                        ),
+                      ),
                     ],
                   ),
                   const SizedBox(height: 14),
                   if (isRegister) ...[
-                    TextFormField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Full Name'), validator: (v) => (v == null || v.trim().isEmpty) ? 'Required' : null),
+                    TextFormField(
+                      controller: nameCtrl,
+                      decoration: const InputDecoration(labelText: 'Full Name'),
+                      validator: (v) => (v == null || v.trim().isEmpty) ? 'Required' : null,
+                    ),
                     const SizedBox(height: 10),
-                    TextFormField(controller: userCtrl, decoration: const InputDecoration(labelText: 'Username'), validator: (v) => (v == null || v.trim().length < 3) ? 'Min 3 chars' : null),
+                    TextFormField(
+                      controller: userCtrl,
+                      decoration: const InputDecoration(labelText: 'Username'),
+                      validator: (v) => (v == null || v.trim().length < 3) ? 'Min 3 chars' : null,
+                    ),
                     const SizedBox(height: 10),
                   ],
-                  TextFormField(controller: emailCtrl, decoration: InputDecoration(labelText: isRegister ? 'Email' : 'Email or Username'), validator: (v) => (v == null || v.trim().isEmpty) ? 'Required' : null),
+                  TextFormField(
+                    controller: emailCtrl,
+                    decoration: InputDecoration(labelText: isRegister ? 'Email' : 'Email or Username'),
+                    validator: (v) => (v == null || v.trim().isEmpty) ? 'Required' : null,
+                  ),
                   const SizedBox(height: 10),
-                  TextFormField(controller: passCtrl, obscureText: true, decoration: const InputDecoration(labelText: 'Password'), validator: (v) => (v == null || v.length < 6) ? 'Min 6 chars' : null),
+                  TextFormField(
+                    controller: passCtrl,
+                    obscureText: true,
+                    decoration: const InputDecoration(labelText: 'Password'),
+                    validator: (v) => (v == null || v.length < 6) ? 'Min 6 chars' : null,
+                  ),
                   if (isRegister) ...[
                     const SizedBox(height: 10),
                     DropdownButtonFormField<String>(
@@ -673,7 +775,8 @@ class _ProfileTabState extends State<ProfileTab> {
                       onChanged: (v) => setState(() => acceptPrivacy = v ?? false),
                     ),
                   ],
-                  if (errorMsg != null) Text(errorMsg!, style: const TextStyle(color: Colors.red, fontWeight: FontWeight.w700)),
+                  if (errorMsg != null)
+                    Text(errorMsg!, style: const TextStyle(color: Colors.red, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 12),
                   SizedBox(
                     width: double.infinity,
@@ -703,7 +806,7 @@ class SearchScreen extends StatefulWidget {
 
 class _SearchScreenState extends State<SearchScreen> {
   final ctrl = TextEditingController();
-  List<dynamic> videos = [];
+  List<dynamic> videos = <dynamic>[];
 
   Future<void> runSearch(String q) async {
     if (q.trim().isEmpty) return;
@@ -711,7 +814,7 @@ class _SearchScreenState extends State<SearchScreen> {
       final res = await ApiClient.get('/api/search.php?q=${Uri.encodeComponent(q.trim())}');
       if (res.statusCode == 200 && mounted) {
         final j = _safeJsonMap(res);
-        setState(() => videos = (j['videos'] as List?) ?? []);
+        setState(() => videos = (j['videos'] as List?) ?? <dynamic>[]);
       }
     } catch (_) {}
   }
@@ -719,14 +822,30 @@ class _SearchScreenState extends State<SearchScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(backgroundColor: Colors.white, title: TextField(controller: ctrl, decoration: const InputDecoration(hintText: 'Search...', border: InputBorder.none), onSubmitted: runSearch)),
+      appBar: AppBar(
+        backgroundColor: Colors.white,
+        title: TextField(
+          controller: ctrl,
+          decoration: const InputDecoration(hintText: 'Search...', border: InputBorder.none),
+          onSubmitted: runSearch,
+        ),
+      ),
       body: ListView.builder(
         itemCount: videos.length,
         itemBuilder: (_, i) {
           final v = videos[i] as Map;
           return ListTile(
             title: Text('${v['title'] ?? ''}'),
-            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => WatchScreen(videoId: int.tryParse('${v['id']}') ?? 0, fallbackVideoUrl: _resolveUrl('${v['video_url'] ?? ''}'), currentUser: widget.currentUser))),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => WatchScreen(
+                  videoId: int.tryParse('${v['id']}') ?? 0,
+                  fallbackVideoUrl: _resolveUrl('${v['video_url'] ?? ''}'),
+                  currentUser: widget.currentUser,
+                ),
+              ),
+            ),
           );
         },
       ),
@@ -752,7 +871,7 @@ class _WatchScreenState extends State<WatchScreen> {
   bool liked = false;
   bool saved = false;
   int likesCount = 0;
-  List> commentsList = [];
+  List> commentsList = >[];
 
   @override
   void initState() {
@@ -776,10 +895,12 @@ class _WatchScreenState extends State<WatchScreen> {
         final map = _safeJsonMap(res);
         final video = map['video'] as Map?;
         final url = _resolveUrl('${video?['video_url'] ?? widget.fallbackVideoUrl}');
-        final rawComments = (map['comments'] as List?) ?? [];
+        final rawComments = (map['comments'] as List?) ?? <dynamic>[];
         setState(() {
           likesCount = int.tryParse('${map['likes'] ?? video?['likes'] ?? 0}') ?? 0;
-          commentsList = rawComments.map((e) => e is Map ? Map<String, dynamic>.from(e) : <String, dynamic>{}).toList();
+          commentsList = rawComments
+              .map((e) => e is Map ? Map<String, dynamic>.from(e) : <String, dynamic>{})
+              .toList();
         });
         if (url.isNotEmpty && ctrl == null) {
           ctrl = VideoPlayerController.networkUrl(Uri.parse(url))
@@ -796,7 +917,10 @@ class _WatchScreenState extends State<WatchScreen> {
 
   Future<void> _sendAction(String action) async {
     try {
-      await ApiClient.postForm('/api/actions.php', {'action': action, 'video_id': '${widget.videoId}'});
+      await ApiClient.postForm('/api/actions.php', <String, String>{
+        'action': action,
+        'video_id': '${widget.videoId}',
+      });
     } catch (_) {}
     if (!mounted) return;
     setState(() {
@@ -813,11 +937,20 @@ class _WatchScreenState extends State<WatchScreen> {
     final text = commentCtrl.text.trim();
     if (text.isEmpty) return;
     try {
-      await ApiClient.postForm('/api/actions.php', {'action': 'comment', 'video_id': '${widget.videoId}', 'comment_text': text});
+      await ApiClient.postForm('/api/actions.php', <String, String>{
+        'action': 'comment',
+        'video_id': '${widget.videoId}',
+        'comment_text': text,
+      });
     } catch (_) {}
     if (!mounted) return;
     commentCtrl.clear();
-    setState(() => commentsList.insert(0, {'comment_text': text, 'username': '${widget.currentUser?['username'] ?? 'you'}'}));
+    setState(() {
+      commentsList.insert(0, <String, dynamic>{
+        'comment_text': text,
+        'username': '${widget.currentUser?['username'] ?? 'you'}',
+      });
+    });
   }
 
   @override
@@ -840,7 +973,10 @@ class _WatchScreenState extends State<WatchScreen> {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                Container(color: Colors.black, child: ready ? VideoPlayer(ctrl!) : const Center(child: CircularProgressIndicator(color: Colors.white))),
+                Container(
+                  color: Colors.black,
+                  child: ready ? VideoPlayer(ctrl!) : const Center(child: CircularProgressIndicator(color: Colors.white)),
+                ),
                 if (showAd)
                   Container(
                     color: Colors.black87,
@@ -864,11 +1000,22 @@ class _WatchScreenState extends State<WatchScreen> {
             child: Wrap(
               spacing: 8,
               children: [
-                ActionChip(label: Text(liked ? 'Liked ($likesCount)' : 'Like ($likesCount)'), onPressed: () => _sendAction('like')),
-                ActionChip(label: Text(saved ? 'Saved' : 'Save'), onPressed: () => _sendAction('save')),
+                ActionChip(
+                  label: Text(liked ? 'Liked ($likesCount)' : 'Like ($likesCount)'),
+                  onPressed: () => _sendAction('like'),
+                ),
+                ActionChip(
+                  label: Text(saved ? 'Saved' : 'Save'),
+                  onPressed: () => _sendAction('save'),
+                ),
                 ActionChip(
                   label: const Text('Download'),
-                  onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => EndpointScreen(title: 'Download', path: '/download.php?id=${widget.videoId}'))),
+                  onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => EndpointScreen(title: 'Download', path: '/download.php?id=${widget.videoId}'),
+                    ),
+                  ),
                 ),
               ],
             ),
@@ -882,7 +1029,12 @@ class _WatchScreenState extends State<WatchScreen> {
               ],
             ),
           ),
-          ...commentsList.map((m) => ListTile(title: Text('${m['comment_text'] ?? ''}'), subtitle: Text('@${m['username'] ?? 'user'}'))),
+          ...commentsList.map(
+            (m) => ListTile(
+              title: Text('${m['comment_text'] ?? ''}'),
+              subtitle: Text('@${m['username'] ?? 'user'}'),
+            ),
+          ),
         ],
       ),
     );
@@ -893,7 +1045,7 @@ class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
   @override
   Widget build(BuildContext context) {
-    final rows = [
+    final rows = <(String, String)>[
       ('Account Edit', '/edit_account.php'),
       ('Manage Posts', '/manage_posts.php'),
       ('Analytics', '/analytics.php'),
@@ -904,7 +1056,17 @@ class SettingsScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(backgroundColor: Colors.white, title: const Text('Settings')),
       body: ListView(
-        children: rows.map((r) => ListTile(title: Text(r.$1), onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => EndpointScreen(title: r.$1, path: r.$2))))).toList(),
+        children: rows
+            .map(
+              (r) => ListTile(
+                title: Text(r.$1),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => EndpointScreen(title: r.$1, path: r.$2)),
+                ),
+              ),
+            )
+            .toList(),
       ),
     );
   }
@@ -927,12 +1089,18 @@ class _EndpointScreenState extends State<EndpointScreen> {
     super.initState();
     final url = _resolveUrl(widget.path);
     final headers = <String, String>{};
-    if (SessionStore.cookieHeader.isNotEmpty) headers['Cookie'] = SessionStore.cookieHeader;
+    if (SessionStore.cookieHeader.isNotEmpty) {
+      headers['Cookie'] = SessionStore.cookieHeader;
+    }
     _controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setNavigationDelegate(NavigationDelegate(onPageFinished: (_) {
-        if (mounted) setState(() => _loading = false);
-      }))
+      ..setNavigationDelegate(
+        NavigationDelegate(
+          onPageFinished: (_) {
+            if (mounted) setState(() => _loading = false);
+          },
+        ),
+      )
       ..loadRequest(Uri.parse(url), headers: headers);
   }
 
